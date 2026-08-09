@@ -33,9 +33,6 @@ export function KeyboardNavigation() {
           router.push("/planos");
           break;
         case "5":
-          router.push("/barbeiros");
-          break;
-        case "6":
           router.push("/clientes/padrao");
           break;
         default:

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useClients, useSupabase, useAppointments, useProcedures, useBarbers } from "@/hooks/use-data";
+import { useClients, useSupabase, useAppointments, useProcedures } from "@/hooks/use-data";
 import { ChevronLeft, Crown, Wand2, Trash2, Calendar, TrendingUp, History, Info, RotateCcw, Plus, Clock, CreditCard, Edit3, CalendarPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -27,7 +27,6 @@ export default function ClientProfilePage() {
   const { data: clients = [], isLoading: loadingClients } = useClients();
   const { data: appointments = [], isLoading: loadingAppointments } = useAppointments();
   const { data: procedures = [] } = useProcedures();
-  const { data: barbers = [] } = useBarbers();
 
   const client = useMemo(() => clients.find(c => String(c.id) === id), [clients, id]);
 
@@ -63,7 +62,7 @@ export default function ClientProfilePage() {
 
   // States for automatic batch plan scheduling
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
-  const [generatedAppointments, setGeneratedAppointments] = useState<{ date: string; time: string; barberId: number }[]>([]);
+  const [generatedAppointments, setGeneratedAppointments] = useState<{ date: string; time: string }[]>([]);
   const [firstDate, setFirstDate] = useState<string>("");
   const [showFirstDatePicker, setShowFirstDatePicker] = useState(false);
   const [activeDatePickerIdx, setActiveDatePickerIdx] = useState<number | null>(null);
@@ -99,7 +98,7 @@ export default function ClientProfilePage() {
     setAlertConfig({ isOpen: true, title, message });
   };
 
-  const handleDeleteClick = (e: React.MouseEvent, apptId: string, barberId: string | number | null) => {
+  const handleDeleteClick = (e: React.MouseEvent, apptId: string) => {
     e.stopPropagation();
     if (confirmingDeleteId !== apptId) {
       setConfirmingDeleteId(apptId);
@@ -107,7 +106,7 @@ export default function ClientProfilePage() {
         setConfirmingDeleteId(prev => prev === apptId ? null : prev);
       }, 4000);
     } else {
-      deleteAppointmentMutation.mutate({ apptId, barberId });
+      deleteAppointmentMutation.mutate({ apptId });
       setConfirmingDeleteId(null);
     }
   };
@@ -120,7 +119,6 @@ export default function ClientProfilePage() {
     const recentAppts = clientAppointments.slice(0, 10);
     
     const paymentCounts: { [key: string]: number } = {};
-    const barberCounts: { [key: string]: number } = {};
     const timeCounts: { [key: string]: number } = {};
     const dayOfWeekCounts: { [key: string]: number } = {};
     
@@ -136,9 +134,6 @@ export default function ClientProfilePage() {
 
     recentAppts.forEach(appt => {
       if (appt.paymentMethod) paymentCounts[appt.paymentMethod] = (paymentCounts[appt.paymentMethod] || 0) + 1;
-      if (appt.barberId !== undefined && appt.barberId !== null) {
-        barberCounts[appt.barberId] = (barberCounts[appt.barberId] || 0) + 1;
-      }
       if (appt.time) {
         const cleanTime = appt.time.substring(0, 5);
         timeCounts[cleanTime] = (timeCounts[cleanTime] || 0) + 1;
@@ -165,7 +160,6 @@ export default function ClientProfilePage() {
     };
 
     const suggestedPayment = getMostFrequent(paymentCounts);
-    const suggestedBarberId = getMostFrequent(barberCounts);
     const suggestedTime = getMostFrequent(timeCounts);
     const suggestedDay = getMostFrequent(dayOfWeekCounts);
 
@@ -174,8 +168,7 @@ export default function ClientProfilePage() {
       value: localPresetRef.current?.value || "",
       payment: suggestedPayment || localPresetRef.current?.payment || "PIX",
       dayOfWeek: suggestedDay || localPresetRef.current?.dayOfWeek || "",
-      time: suggestedTime || localPresetRef.current?.time || "",
-      barberId: suggestedBarberId ? Number(suggestedBarberId) : localPresetRef.current?.barberId || ""
+      time: suggestedTime || localPresetRef.current?.time || ""
     };
 
     setLocalPreset(newPreset);
@@ -361,12 +354,6 @@ export default function ClientProfilePage() {
           .update({ cliente: newName })
           .ilike("cliente", oldName);
         if (err1) throw err1;
-
-        const { error: err2 } = await supabase
-          .from("agendamentos_joao_lucas")
-          .update({ cliente: newName })
-          .ilike("cliente", oldName);
-        if (err2) throw err2;
       }
     },
     onSuccess: () => {
@@ -388,7 +375,7 @@ export default function ClientProfilePage() {
   };
 
   const updateAppointmentMutation = useMutation({
-    mutationFn: async ({ id: apptId, updates, barberId }: { id: string, updates: any, barberId?: string | number | null }) => {
+    mutationFn: async ({ id: apptId, updates }: { id: string, updates: any, barberId?: string | number | null }) => {
       const dbUpdates: any = {};
       if (updates.service !== undefined) {
         const trimmed = String(updates.service).trim();
@@ -399,27 +386,24 @@ export default function ClientProfilePage() {
       if (updates.paymentMethod !== undefined) dbUpdates.forma_pagamento = updates.paymentMethod;
       if (updates.time !== undefined) dbUpdates.horario = updates.time;
 
-      const tableName = Number(barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-      const { error } = await supabase.from(tableName).update(dbUpdates).eq("id", apptId);
+      const { error } = await supabase.from("agendamentos_lucas").update(dbUpdates).eq("id", apptId);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
   });
 
   const deleteAppointmentMutation = useMutation({
-    mutationFn: async ({ apptId, barberId }: { apptId: string, barberId?: string | number | null }) => {
-      const tableName = Number(barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-      const { error } = await supabase.from(tableName).delete().eq("id", apptId);
+    mutationFn: async ({ apptId }: { apptId: string, barberId?: string | number | null }) => {
+      const { error } = await supabase.from("agendamentos_lucas").delete().eq("id", apptId);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["appointments"] }),
   });
 
   const deleteMultipleAppointmentsMutation = useMutation({
-    mutationFn: async (appts: { id: string, barberId?: string | number | null }[]) => {
+    mutationFn: async (appts: { id: string }[]) => {
       for (const appt of appts) {
-        const tableName = Number(appt.barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-        const { error } = await supabase.from(tableName).delete().eq("id", appt.id);
+        const { error } = await supabase.from("agendamentos_lucas").delete().eq("id", appt.id);
         if (error) throw error;
       }
     },
@@ -438,11 +422,7 @@ export default function ClientProfilePage() {
       const appointmentsToSave = computedAppointmentsWithNames;
       for (let i = 0; i < appointmentsToSave.length; i++) {
         const appt = appointmentsToSave[i];
-        const tableName = Number(appt.barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-        const matchedBarber = barbers.find((b: any) => Number(b.id) === Number(appt.barberId));
-        const barberName = matchedBarber ? matchedBarber.nome : "";
-
-        const { error } = await supabase.from(tableName).insert({
+        const { error } = await supabase.from("agendamentos_lucas").insert({
           cliente: client.nome,
           procedimento: appt.procedureName,
           valor: procedureNaming === "preset" ? (parseFloat(localPreset?.value) || 0) : 0,
@@ -450,8 +430,8 @@ export default function ClientProfilePage() {
           observacoes: "AGENDAMENTO AUTOMÁTICO",
           data: appt.date,
           horario: appt.time,
-          barbeiro_id: appt.barberId,
-          barbeiro: barberName
+          barbeiro_id: 1,
+          barbeiro: "Lucas"
         });
         if (error) throw error;
       }
@@ -508,7 +488,6 @@ export default function ClientProfilePage() {
   ) => {
     const presetDay = localPreset?.dayOfWeek;
     const presetTime = localPreset?.time || "14:00";
-    const presetBarberId = localPreset?.barberId ? Number(localPreset.barberId) : (barbers[0]?.id || 1);
     const formattedTime = formatTimeHHMM(presetTime);
     const formattedSecondTime = formatTimeHHMM(secTime);
 
@@ -543,14 +522,13 @@ export default function ClientProfilePage() {
       interface ApptListItem {
         date: string;
         time: string;
-        barberId: number;
       }
       const combined: ApptListItem[] = [];
       dates1.forEach(d => {
-        combined.push({ date: d, time: formattedTime, barberId: presetBarberId });
+        combined.push({ date: d, time: formattedTime });
       });
       dates2.forEach(d => {
-        combined.push({ date: d, time: formattedSecondTime, barberId: presetBarberId });
+        combined.push({ date: d, time: formattedSecondTime });
       });
 
       combined.sort((a, b) => a.date.localeCompare(b.date));
@@ -561,8 +539,7 @@ export default function ClientProfilePage() {
         date.setDate(date.getDate() + (idx * currentInterval));
         return {
           date: format(date, "yyyy-MM-dd"),
-          time: formattedTime,
-          barberId: presetBarberId
+          time: formattedTime
         };
       });
       setGeneratedAppointments(list);
@@ -591,7 +568,6 @@ export default function ClientProfilePage() {
     const presetDay = localPreset?.dayOfWeek;
     const rawTime = localPreset?.time || "14:00";
     const presetTime = formatTimeHHMM(rawTime);
-    const presetBarberId = localPreset?.barberId ? Number(localPreset.barberId) : (barbers[0]?.id || 1);
 
     if (!presetDay) {
       triggerAlert("Aviso", "Por favor, configure o Dia da Semana Padrão no Preset primeiro.");
@@ -625,8 +601,7 @@ export default function ClientProfilePage() {
       date.setDate(date.getDate() + (idx * 7));
       return {
         date: format(date, "yyyy-MM-dd"),
-        time: presetTime,
-        barberId: presetBarberId
+        time: presetTime
       };
     });
 
@@ -741,14 +716,13 @@ export default function ClientProfilePage() {
             </div>
           </div>
           
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             {[
               { label: "Serviço Padrão", field: "service", placeholder: "EX: CORTE", value: localPreset?.service || "" },
               { label: "Valor Padrão", field: "value", placeholder: "R$ 0,00", value: localPreset?.value || "" },
               { label: "Forma de Pagamento", field: "payment", options: ["PIX", "DINHEIRO", "CARTÃO", "CORTESIA"], value: localPreset?.payment || "PIX" },
               { label: "Dia da Semana Padrão", field: "dayOfWeek", value: localPreset?.dayOfWeek || "" },
-              { label: "Horário Padrão", field: "time", placeholder: "EX: 14:00", value: localPreset?.time || "" },
-              { label: "Barbeiro Padrão", field: "barberId", value: localPreset?.barberId || "" }
+              { label: "Horário Padrão", field: "time", placeholder: "EX: 14:00", value: localPreset?.time || "" }
             ].map((cfg, i) => (
               <div key={i} className="bg-surface-page/50 p-2.5 rounded-lg space-y-0.5">
                 <p className="text-[8px] font-black text-text-muted uppercase tracking-widest leading-none">{cfg.label}</p>
@@ -771,21 +745,6 @@ export default function ClientProfilePage() {
                     ]}
                     onSelect={(val) => {
                       const updatedPreset = { ...(localPresetRef.current || {}), dayOfWeek: val };
-                      setLocalPreset(updatedPreset);
-                      updateMutation.mutate({ preset: updatedPreset });
-                    }}
-                    className="w-full text-left px-0 py-0.5 justify-start text-[11px] font-black text-white h-auto bg-transparent hover:bg-transparent"
-                    dropdownClassName="left-0 right-auto min-w-[160px]"
-                  />
-                ) : cfg.field === "barberId" ? (
-                  <PremiumSelector
-                    value={cfg.value}
-                    options={[
-                      { value: "", label: "Nenhum" },
-                      ...barbers.map((b: any) => ({ value: b.id, label: b.nome }))
-                    ]}
-                    onSelect={(val) => {
-                      const updatedPreset = { ...(localPresetRef.current || {}), barberId: val ? Number(val) : "" };
                       setLocalPreset(updatedPreset);
                       updateMutation.mutate({ preset: updatedPreset });
                     }}
@@ -924,7 +883,7 @@ export default function ClientProfilePage() {
                     onClick={() => {
                       const selectedAppts = clientAppointments
                         .filter(a => selectedApptIds.includes(a.id))
-                        .map(a => ({ id: a.id, barberId: a.barberId }));
+                        .map(a => ({ id: a.id }));
                       if (selectedAppts.length > 0) {
                         deleteMultipleAppointmentsMutation.mutate(selectedAppts);
                       }
@@ -1022,7 +981,7 @@ export default function ClientProfilePage() {
                           <InlineInput
                             type="text"
                             value={appt.time?.substring(0, 5)}
-                            onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { time: v }, barberId: appt.barberId })}
+                            onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { time: v } })}
                             className="text-[11px] font-bold p-0 bg-transparent hover:bg-transparent h-auto"
                           />
                        </div>
@@ -1033,7 +992,7 @@ export default function ClientProfilePage() {
                          <InlineAutocomplete
                            value={appt.service}
                            suggestions={serviceSuggestions}
-                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { service: v }, barberId: appt.barberId })}
+                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { service: v } })}
                            className="text-[12px] font-black text-white uppercase tracking-wide group-hover:text-brand-primary transition-colors h-auto"
                          />
                          {isLast && (
@@ -1043,7 +1002,7 @@ export default function ClientProfilePage() {
                          )}
                          <PaymentSelector
                            value={appt.paymentMethod || "PIX"}
-                           onChange={(val) => updateAppointmentMutation.mutate({ id: appt.id, updates: { paymentMethod: val }, barberId: appt.barberId })}
+                           onChange={(val) => updateAppointmentMutation.mutate({ id: appt.id, updates: { paymentMethod: val } })}
                            isCompact
                            className="w-[120px]"
                          />
@@ -1051,7 +1010,7 @@ export default function ClientProfilePage() {
                        <InlineInput
                          value={appt.observations || ""}
                          placeholder="Adicionar observação..."
-                         onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { observations: v }, barberId: appt.barberId })}
+                         onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { observations: v } })}
                          className="text-[10px] text-text-muted italic truncate max-w-lg p-0 bg-transparent hover:bg-white/5 transition-all text-left block"
                        />
                      </div>
@@ -1062,13 +1021,13 @@ export default function ClientProfilePage() {
                          <InlineInput
                            type="number"
                            value={appt.value?.toString() || "0"}
-                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { value: parseFloat(v) || 0 }, barberId: appt.barberId })}
+                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { value: parseFloat(v) || 0 } })}
                            className="p-0 bg-transparent hover:bg-white/5 transition-all h-auto w-16"
                          />
                        </div>
                        {!isSelectionMode && (
                          <button 
-                           onClick={(e) => handleDeleteClick(e, appt.id, appt.barberId)}
+                           onClick={(e) => handleDeleteClick(e, appt.id)}
                            className={cn(
                              "p-3 rounded-2xl bg-white/5 transition-all border-none shrink-0 w-11 h-11 flex items-center justify-center",
                              confirmingDeleteId === appt.id 
@@ -1336,21 +1295,6 @@ export default function ClientProfilePage() {
                       setGeneratedAppointments(updated);
                     }}
                     className="bg-transparent border-none text-[11px] font-black text-white outline-none w-16"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1 min-w-[90px]">
-                  <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Barbeiro</span>
-                  <PremiumSelector
-                    value={appt.barberId}
-                    options={barbers.map((b: any) => ({ value: b.id, label: b.nome }))}
-                    onSelect={(val) => {
-                      const updated = [...generatedAppointments];
-                      updated[idx].barberId = Number(val);
-                      setGeneratedAppointments(updated);
-                    }}
-                    className="bg-transparent text-[11px] font-black text-white p-0 hover:bg-transparent h-auto cursor-pointer justify-start"
-                    dropdownClassName="left-auto right-0 min-w-[120px]"
                   />
                 </div>
 

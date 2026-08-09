@@ -8,8 +8,7 @@ import {
   LayoutDashboard, 
   Calendar, 
   Users, 
-  Crown, 
-  Scissors 
+  Crown 
 } from "lucide-react";
 import "./desktop-dock.css";
 
@@ -18,7 +17,6 @@ const navItems = [
   { href: "/agenda", icon: Calendar, label: "Agenda" },
   { href: "/clientes", icon: Users, label: "Clientes" },
   { href: "/planos", icon: Crown, label: "Planos" },
-  { href: "/barbeiros", icon: Scissors, label: "Barbeiros" },
 ];
 
 interface DockItemProps {

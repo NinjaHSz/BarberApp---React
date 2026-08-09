@@ -1,6 +1,6 @@
 "use client";
- 
-import { useClients, useSupabase, useBarbers } from "@/hooks/use-data";
+
+import { useClients, useSupabase } from "@/hooks/use-data";
 import { Plus, Search, Filter, Trash2, Edit2, User, Phone, MapPin, Crown, ChevronRight, XCircle, LayoutGrid, List, Check, Loader2, Sparkles, Link2, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
@@ -161,7 +161,6 @@ export default function ClientsPage() {
         if (migrate && oldName && cleanData.nome && oldName !== cleanData.nome) {
           const newName = cleanData.nome;
           await supabase.from("agendamentos_lucas").update({ cliente: newName }).ilike("cliente", oldName);
-          await supabase.from("agendamentos_joao_lucas").update({ cliente: newName }).ilike("cliente", oldName);
         }
       } else {
         const { data: inserted, error } = await supabase.from("clientes").insert([cleanData]).select().single();
@@ -192,7 +191,6 @@ export default function ClientsPage() {
       if (deleteHistory && clientObj?.nome) {
         const clientName = clientObj.nome;
         await supabase.from("agendamentos_lucas").delete().ilike("cliente", clientName);
-        await supabase.from("agendamentos_joao_lucas").delete().ilike("cliente", clientName);
       }
     },
     onSuccess: () => {

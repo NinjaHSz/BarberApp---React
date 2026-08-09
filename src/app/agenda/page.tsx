@@ -1,6 +1,6 @@
 "use client";
 
-import { useClients, useProcedures, useBarbers } from "@/hooks/use-data";
+import { useClients, useProcedures } from "@/hooks/use-data";
 import { supabase } from "@/lib/supabase";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
@@ -110,7 +110,7 @@ const RecordRow = memo(function RecordRowComponent({
   record: Appointment; 
   onUpdate: (id: string, updates: Partial<Appointment>) => void; 
   onCancel: (record: Appointment) => void;
-  onAdd: (time: string, date: string, barberId?: number) => void;
+  onAdd: (time: string, date: string) => void;
   onEdit: (record: Appointment) => void;
   onSendWhatsApp: (record: any) => void | Promise<void>;
   clientSuggestions: Suggestion<string>[];
@@ -383,7 +383,7 @@ const RecordRow = memo(function RecordRowComponent({
             </>
           ) : (
             <button 
-              onClick={() => onAdd(record.time, record.date, record.barberId ? Number(record.barberId) : undefined)}
+              onClick={() => onAdd(record.time, record.date)}
               className="px-3 h-8 rounded-xl bg-white/5 text-[10px] font-black uppercase text-brand-primary hover:bg-brand-primary hover:text-surface-page transition-all border-none shrink-0"
             >
               Agendar
@@ -424,7 +424,7 @@ const RecordRow = memo(function RecordRowComponent({
             </div>
           ) : (
             <button 
-              onClick={() => onAdd(record.time, record.date, record.barberId ? Number(record.barberId) : undefined)}
+              onClick={() => onAdd(record.time, record.date)}
               className="px-2.5 py-1.5 rounded-lg bg-text-primary text-surface-page text-[9px] font-black uppercase active:scale-95 border-none"
             >
               Agendar
@@ -453,27 +453,6 @@ export default function AgendaPage() {
   const [showCopyMenu, setShowCopyMenu] = useState(false);
   const copyMenuRef = useRef<HTMLDivElement>(null);
 
-  const { data: barbers = [] } = useBarbers();
-  const [selectedBarberId, setSelectedBarberId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (barbers.length > 0 && !selectedBarberId) {
-      const lucas = barbers.find((b: any) => b.nome?.toLowerCase() === "lucas");
-      setSelectedBarberId(lucas ? lucas.id : barbers[0].id);
-    }
-  }, [barbers, selectedBarberId]);
-
-  useEffect(() => {
-    if (!showCopyMenu) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target as Node)) {
-        setShowCopyMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showCopyMenu]);
-  
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<Partial<Appointment> | null>(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -513,40 +492,28 @@ export default function AgendaPage() {
     queryKey: ["records", selectedDateStr],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("agendamentos")
+        .from("agendamentos_lucas")
         .select("*")
         .eq("data", selectedDateStr)
         .order("horario", { ascending: true });
       if (error) throw error;
-      return (data || []).map((r: any) => {
-        let barberId = r.barbeiro_id;
-        if (!barberId && r.barbeiro && barbers.length > 0) {
-          const matchedBarber = barbers.find((b: any) => b.nome?.toLowerCase() === r.barbeiro?.toLowerCase());
-          if (matchedBarber) {
-            barberId = matchedBarber.id;
-          }
-        }
-        return {
-          id: String(r.id), 
-          date: r.data, 
-          time: r.horario, 
-          client: r.cliente,
-          service: r.procedimento || "A DEFINIR", 
-          observations: r.observacoes,
-          value: r.valor, 
-          paymentMethod: r.forma_pagamento,
-          barberId: barberId,
-          whatsappSent: r.whatsapp_enviado || false
-        } as Appointment;
-      });
+      return (data || []).map((r: any) => ({
+        id: String(r.id), 
+        date: r.data, 
+        time: r.horario, 
+        client: r.cliente,
+        service: r.procedimento || "A DEFINIR", 
+        observations: r.observacoes,
+        value: Number(r.valor) || 0, 
+        paymentMethod: r.forma_pagamento || "PIX",
+        barberId: 1,
+        whatsappSent: r.whatsapp_enviado || false
+      } as Appointment));
     },
     staleTime: 1000 * 60 * 2,
   });
 
-  const filteredRecords = useMemo(() => {
-    if (!selectedBarberId) return records;
-    return records.filter((r: Appointment) => r.barberId !== undefined && String(r.barberId) === String(selectedBarberId));
-  }, [records, selectedBarberId]);
+  const filteredRecords = records;
 
   const clientSuggestions: Suggestion<string>[] = useMemo(() => 
     clients?.map(c => ({ id: c.id, label: c.nome, value: c.nome })) || [], [clients]
@@ -564,7 +531,7 @@ export default function AgendaPage() {
   );
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id: rawId, updates, dateStr, barberId }: { id: string, updates: Partial<Appointment>, dateStr: string, barberId?: string | number | null }) => {
+    mutationFn: async ({ id: rawId, updates, dateStr }: { id: string, updates: Partial<Appointment>, dateStr: string, barberId?: string | number | null }) => {
       const id = String(rawId);
       const dbUpdates: any = {};
       if (updates.client !== undefined) {
@@ -580,26 +547,12 @@ export default function AgendaPage() {
       if (updates.time !== undefined) dbUpdates.horario = updates.time;
       if (updates.date !== undefined) dbUpdates.data = updates.date;
       if (updates.whatsappSent !== undefined) dbUpdates.whatsapp_enviado = updates.whatsappSent;
- 
-      const activeBarberId = updates.barberId !== undefined ? updates.barberId : (barberId || selectedBarberId);
-      const matchedBarber = barbers.find((b: any) => String(b.id) === String(activeBarberId));
-      const barberName = matchedBarber ? matchedBarber.nome : null;
-      const barberIdNum = matchedBarber ? Number(matchedBarber.id) : (activeBarberId ? Number(activeBarberId) : null);
- 
-      if (updates.barberId !== undefined) {
-        dbUpdates.barbeiro_id = updates.barberId;
-        if (matchedBarber) {
-          dbUpdates.barbeiro = matchedBarber.nome;
-        }
-      }
- 
-      const tableName = barberIdNum === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
- 
+
       if (id.startsWith('empty-')) {
         const cleanInsertName = typeof updates.client === "string" ? updates.client.trimEnd() : (updates.client || "---");
         const serviceVal = String(updates.service || "A DEFINIR").trim();
         const formattedService = /^\d+$/.test(serviceVal) ? `${serviceVal}º DIA` : (updates.service || "A DEFINIR");
-        const { data, error } = await supabase.from(tableName).insert({
+        const { data, error } = await supabase.from("agendamentos_lucas").insert({
           cliente: cleanInsertName,
           procedimento: formattedService,
           valor: updates.value || 0,
@@ -607,14 +560,14 @@ export default function AgendaPage() {
           observacoes: updates.observations || "",
           data: updates.date || dateStr,
           horario: updates.time || id.replace('empty-', ''),
-          barbeiro_id: barberIdNum,
-          barbeiro: barberName
+          barbeiro_id: 1,
+          barbeiro: "Lucas"
         }).select().single();
         if (error) throw error;
         return data; // Retorna o registro criado com o ID real
       } else {
         const queryId = /^\d+$/.test(id) ? parseInt(id, 10) : id;
-        const { error } = await supabase.from(tableName).update(dbUpdates).eq('id', queryId);
+        const { error } = await supabase.from("agendamentos_lucas").update(dbUpdates).eq('id', queryId);
         if (error) throw error;
         return null;
       }
@@ -624,8 +577,7 @@ export default function AgendaPage() {
       
       // Se foi uma inserção (agendamento novo), salvamos o ID real para o Rebobinar
       if (variables.id.startsWith('empty-') && data?.id) {
-        const activeBarberId = variables.updates.barberId || variables.barberId || selectedBarberId;
-        setLastAction({ type: "agendar", data: { id: data.id, time: data.horario, client: data.cliente, barberId: activeBarberId } });
+        setLastAction({ type: "agendar", data: { id: data.id, time: data.horario, client: data.cliente } });
       }
       
       queryClient.refetchQueries({ queryKey: ["records", variables.dateStr] });
@@ -636,10 +588,9 @@ export default function AgendaPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: async ({ id: rawId, barberId }: { id: string, barberId?: string | number | null }) => {
+    mutationFn: async ({ id: rawId }: { id: string, barberId?: string | number | null }) => {
       const id = String(rawId);
-      const tableName = Number(barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-      const { error } = await supabase.from(tableName).delete().eq('id', id);
+      const { error } = await supabase.from("agendamentos_lucas").delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -650,23 +601,17 @@ export default function AgendaPage() {
       console.error('[AGENDA] cancelMutation ERRO:', error);
     }
   });
-
   const recordsRef = useRef<Appointment[]>(filteredRecords);
   useEffect(() => {
     recordsRef.current = filteredRecords;
   }, [filteredRecords]);
 
-
-
   const handleUndo = async () => {
     if (!lastAction) return;
 
-    const barberId = lastAction.data.barberId;
-    const tableName = Number(barberId) === 3 ? "agendamentos_joao_lucas" : "agendamentos_lucas";
-
     if (lastAction.type === "agendar") {
        if (lastAction.data.id) {
-         await supabase.from(tableName).delete().eq('id', lastAction.data.id);
+         await supabase.from("agendamentos_lucas").delete().eq('id', lastAction.data.id);
        }
     } else if (lastAction.type === "cancelar" || lastAction.type === "editar") {
        const data = lastAction.data;
@@ -678,14 +623,14 @@ export default function AgendaPage() {
          observacoes: data.observations,
          data: data.date,
          horario: data.time,
-         barbeiro: data.barbeiro,
-         barbeiro_id: data.barberId
+         barbeiro: "Lucas",
+         barbeiro_id: 1
        };
 
        if (lastAction.type === "cancelar") {
-         await supabase.from(tableName).insert([dbRecord]);
+         await supabase.from("agendamentos_lucas").insert([dbRecord]);
        } else {
-         await supabase.from(tableName).update(dbRecord).eq('id', data.id);
+         await supabase.from("agendamentos_lucas").update(dbRecord).eq('id', data.id);
        }
     }
 
@@ -699,13 +644,12 @@ export default function AgendaPage() {
     if (match) {
       setLastAction({ type: "editar", data: { ...match } });
     }
-    const barberId = match ? match.barberId : undefined;
 
     const proceedUpdate = (shouldRegister: boolean) => {
       const finalUpdates = { ...updates };
       
       const runMutate = () => {
-        updateMutation.mutate({ id, updates: finalUpdates, dateStr: selectedDateStr, barberId });
+        updateMutation.mutate({ id, updates: finalUpdates, dateStr: selectedDateStr });
         setPendingRegistration(null);
       };
 
@@ -797,8 +741,7 @@ export default function AgendaPage() {
       updateMutation.mutate({
         id: record.id,
         updates: { whatsappSent: true },
-        dateStr: selectedDateStr,
-        barberId: record.barberId
+        dateStr: selectedDateStr
       });
     } catch (error) {
       console.error(error);
@@ -817,7 +760,7 @@ export default function AgendaPage() {
   const confirmCancel = () => {
     if (recordToCancel) {
       setLastAction({ type: "cancelar", data: { ...recordToCancel } });
-      cancelMutation.mutate({ id: recordToCancel.id, barberId: recordToCancel.barberId });
+      cancelMutation.mutate({ id: recordToCancel.id });
       setIsCancelModalOpen(false);
       
       // Notificação de Sucesso (Compacta)
@@ -873,7 +816,7 @@ export default function AgendaPage() {
       if (!consumed) {
         const h = Math.floor(currentMin / 60); const m = currentMin % 60;
         const timeStr = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-        result.push({ id: `empty-${timeStr}`, time: timeStr, date: selectedDateStr, client: "---", service: "A DEFINIR", value: 0, paymentMethod: "PIX", isEmpty: true, barberId: selectedBarberId ? Number(selectedBarberId) : undefined });
+        result.push({ id: `empty-${timeStr}`, time: timeStr, date: selectedDateStr, client: "---", service: "A DEFINIR", value: 0, paymentMethod: "PIX", isEmpty: true, barberId: 1 });
       }
 
       currentMin += slotDuration;
@@ -884,7 +827,7 @@ export default function AgendaPage() {
     const final = result.sort((a, b) => a.time.localeCompare(b.time));
 
     return showEmptySlots ? final : final.filter(r => !r.isEmpty);
-  }, [filteredRecords, deferredSearchTerm, showEmptySlots, selectedDateStr, selectedBarberId]);
+  }, [filteredRecords, deferredSearchTerm, showEmptySlots, selectedDateStr]);
 
   const handleDayChange = useCallback((delta: number) => setCurrentDate(prev => delta > 0 ? addDays(prev, delta) : subDays(prev, Math.abs(delta))), []);
 
@@ -967,9 +910,7 @@ export default function AgendaPage() {
     }, 2500);
   }, [slots, currentDate]);
 
-  const openAddModal = useCallback((time: string, date?: string, barberId?: number, clientName?: string) => {
-    const lucas = barbers.find((b: any) => b.nome?.toLowerCase() === "lucas");
-    const defaultBarberId = barberId || selectedBarberId || (lucas ? lucas.id : (barbers[0]?.id || null));
+  const openAddModal = useCallback((time: string, date?: string, clientName?: string) => {
     setEditingRecord({ 
       time, 
       date: date || selectedDateStr, 
@@ -978,10 +919,10 @@ export default function AgendaPage() {
       value: 0, 
       paymentMethod: "PIX", 
       observations: "",
-      barberId: defaultBarberId ? Number(defaultBarberId) : undefined
+      barberId: 1
     }); 
     setIsModalOpen(true); 
-  }, [selectedDateStr, selectedBarberId, barbers]);
+  }, [selectedDateStr]);
   const openEditModal = useCallback((record: Appointment) => { setEditingRecord(record); setIsModalOpen(true); }, []);
   const handleSaveModal = useCallback(async (formData: Partial<Appointment>) => {
     if (!formData) return;
@@ -993,8 +934,7 @@ export default function AgendaPage() {
         updateMutation.mutate({ 
           id: finalData.id || `empty-${finalData.time}`, 
           updates: finalData, 
-          dateStr: selectedDateStr,
-          barberId: finalData.barberId
+          dateStr: selectedDateStr
         });
 
         // Notificação de Sucesso
@@ -1154,28 +1094,7 @@ export default function AgendaPage() {
             </div>
           </div>
 
-          {/* Barber Selection Tabs inline */}
-          {barbers.length > 0 && (
-            <div className="flex bg-surface-section/30 p-1 rounded-[1.25rem] w-fit gap-1 border-none shadow-inner shrink-0">
-              {barbers.map((barber) => (
-                <button
-                  key={barber.id}
-                  onClick={() => setSelectedBarberId(barber.id)}
-                  className={cn(
-                    "w-9 h-9 flex items-center justify-center text-[10px] font-black uppercase rounded-xl transition-all border-none cursor-pointer",
-                    selectedBarberId === barber.id
-                      ? "bg-brand-primary text-surface-page shadow-md"
-                      : "text-text-secondary hover:text-white hover:bg-white/5"
-                  )}
-                  title={barber.nome}
-                >
-                  {barber.nome ? barber.nome.split(' ').map((n: any) => n[0]).join('').toUpperCase() : ''}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Plus Add button next to search/tabs */}
+          {/* Plus Add button next to search */}
           <button 
             onClick={() => openAddModal("08:00")} 
             className="w-10 h-10 bg-brand-primary text-surface-page rounded-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand-primary/10 border-none shrink-0 cursor-pointer"
@@ -1279,7 +1198,6 @@ export default function AgendaPage() {
             currentDate={currentDate}
             clients={clients || []}
             procedures={procedures || []}
-            barbers={barbers}
             onSave={handleSaveModal}
             onDateChange={setCurrentDate}
             onCopy={(label, times) => {
@@ -1367,7 +1285,7 @@ export default function AgendaPage() {
         dateStr={selectedDateStr}
         clientSuggestions={clientSuggestions}
         onAddAppointment={(clientName, timePref) => {
-          openAddModal(timePref || "08:00", selectedDateStr, undefined, clientName);
+          openAddModal(timePref || "08:00", selectedDateStr, clientName);
         }}
       />
     </div>

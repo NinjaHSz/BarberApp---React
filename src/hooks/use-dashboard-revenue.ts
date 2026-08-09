@@ -25,13 +25,6 @@ export function useDashboardRevenue(
           queryClient.invalidateQueries({ queryKey: ["dashboard-revenue"] });
         }
       )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "agendamentos_joao_lucas" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["dashboard-revenue"] });
-        }
-      )
       .subscribe();
 
   

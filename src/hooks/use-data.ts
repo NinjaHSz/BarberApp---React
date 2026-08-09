@@ -113,9 +113,6 @@ export function useAppointments() {
       .on("postgres_changes", { event: "*", schema: "public", table: "agendamentos_lucas" }, () => {
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "agendamentos_joao_lucas" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["appointments"] });
-      })
       .subscribe();
 
     return () => {
@@ -146,29 +143,18 @@ export function useAppointments() {
         from += PAGE_SIZE;
       }
 
-      return all.map((r) => {
-        let barberId = r.barbeiro_id;
-        if (!barberId && r.barbeiro) {
-          const bName = r.barbeiro.toLowerCase();
-          if (bName === "joão lucas" || bName === "joao lucas") {
-            barberId = "3";
-          } else if (bName === "lucas") {
-            barberId = "1";
-          }
-        }
-        return {
-          id: r.id,
-          date: r.data,
-          time: r.horario,
-          client: r.cliente,
-          service: r.procedimento || "A DEFINIR",
-          observations: r.observacoes,
-          value: Number(r.valor) || 0,
-          paymentMethod: r.forma_pagamento || "PIX",
-          barberId: barberId,
-          whatsappSent: r.whatsapp_enviado || false,
-        };
-      });
+      return all.map((r) => ({
+        id: r.id,
+        date: r.data,
+        time: r.horario,
+        client: r.cliente,
+        service: r.procedimento || "A DEFINIR",
+        observations: r.observacoes,
+        value: Number(r.valor) || 0,
+        paymentMethod: r.forma_pagamento || "PIX",
+        barberId: r.barbeiro_id ? String(r.barbeiro_id) : "1",
+        whatsappSent: r.whatsapp_enviado || false,
+      }));
     },
     staleTime: 1000 * 60 * 2,
   });
