@@ -138,7 +138,7 @@ export const AppointmentForm = memo(function AppointmentForm({
       const updates: Partial<AppointmentRecord> = { service: item.value };
       const match = procedures.find(p => p.nome?.toLowerCase().trim() === item.value?.toLowerCase().trim());
       if (match) {
-        updates.value = match.preco ?? match.valor ?? 0;
+        updates.value = match.preco ?? 0;
       } else if (item.subLabel) {
         const raw = item.subLabel.replace("R$ ", "").replace(/\./g, "").replace(",", ".");
         const price = parseFloat(raw);

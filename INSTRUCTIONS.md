@@ -32,6 +32,14 @@ Este documento registra as diretrizes de design, funcionalidades e comportamento
 - Campos: Nome do Cartão, Banco, Titular, Fechamento e Vencimento.
 - Datas de fechamento e vencimento devem usar seletores de calendário (input type date) e ser opcionais (podem ser nulas).
 
+### 5. Procedimentos e Preços
+
+- Nova página `/procedimentos`, acessível pelo item "Procedimentos" nas docks desktop e mobile.
+- O administrador pode editar o **nome** e o **valor padrão** de cada procedimento diretamente na lista (edição inline, salvando no blur/Enter).
+- Cadastro de novo procedimento via modal, com nome e valor padrão; se o nome já existir, o valor é atualizado em vez de duplicar o registro.
+- Exclusão com confirmação. O histórico de agendamentos mantém o nome do procedimento registrado (não há vínculo por FK).
+- O valor padrão editado é o valor preenchido automaticamente ao selecionar o serviço na Agenda (lista inline e modal de agendamento).
+
 ---
 
 _Este arquivo será atualizado a cada nova instrução aprovada._

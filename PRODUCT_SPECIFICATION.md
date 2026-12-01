@@ -35,7 +35,14 @@ O **BarberApp** é um sistema de gestão completo para barbearias, focado em alt
 - **Gestão de Cartões:** Cadastro de cartões de crédito (Banco, Titular, Vencimento, Fechamento).
 - **Lógica de Parcelamento:** Identificação de parcelas e origem dos pagamentos.
 
-### 3.5. Suporte Offline e PWA
+### 3.5. Procedimentos e Preços
+
+- **Tabela de Procedimentos:** página dedicada com busca e listagem dos procedimentos cadastrados.
+- **Valor Padrão Editável:** o administrador altera o preço padrão de cada procedimento com edição inline na própria lista.
+- **Cadastro e Exclusão:** criação de novo procedimento via modal (nome + valor) e exclusão com confirmação; nomes repetidos atualizam o preço existente.
+- **Integração com a Agenda:** o valor padrão do procedimento é sugerido automaticamente ao selecionar o serviço em um agendamento.
+
+### 3.6. Suporte Offline e PWA
 
 - **Instalabilidade:** Configuração de Manifesto PWA para instalação como aplicativo nativo (Windows/Android/iOS).
 - **Service Worker:** Cache de recursos estáticos e bibliotecas externas para funcionamento offline total.

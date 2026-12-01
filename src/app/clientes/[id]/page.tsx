@@ -277,7 +277,7 @@ export default function ClientProfilePage() {
   const serviceSuggestions = useMemo(() => 
     procedures.map(p => ({ 
       id: String(p.id), label: p.nome, value: p.nome, 
-      subLabel: p.valor ? `R$ ${p.valor.toFixed(2)}` : undefined 
+      subLabel: p.preco ? `R$ ${p.preco.toFixed(2)}` : undefined 
     })), [procedures]);
 
 

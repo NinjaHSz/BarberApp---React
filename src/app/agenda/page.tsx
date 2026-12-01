@@ -295,7 +295,7 @@ const RecordRow = memo(function RecordRowComponent({
               const updates: Partial<Appointment> = { service: formattedVal || "A DEFINIR" };
               const match = procedures.find(p => p.nome?.toLowerCase().trim() === formattedVal?.toLowerCase().trim());
               if (match) {
-                updates.value = match.preco ?? match.valor ?? 0;
+                updates.value = match.preco ?? 0;
               } 
               else if (item?.subLabel) {
                  const raw = item.subLabel.replace("R$ ", "").replace(/\./g, "").replace(",", ".");

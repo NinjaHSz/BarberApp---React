@@ -32,8 +32,15 @@ export function useClients() {
   });
 }
 
+export interface Procedure {
+  id: number;
+  nome: string;
+  preco: number | null;
+  created_at?: string;
+}
+
 export function useProcedures() {
-  return useQuery({
+  return useQuery<Procedure[]>({
     queryKey: ["procedures"],
     queryFn: async () => {
       const { data, error } = await supabase
