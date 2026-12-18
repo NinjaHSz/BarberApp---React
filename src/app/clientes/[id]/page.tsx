@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useClients, useSupabase, useAppointments, useProcedures } from "@/hooks/use-data";
-import { ChevronLeft, Crown, Wand2, Trash2, Calendar, History, Clock, CalendarPlus } from "lucide-react";
+import { ChevronLeft, Crown, Wand2, Trash2, Calendar, History, Clock, CalendarPlus, Calculator } from "lucide-react";
 import { cn, PLAN_TYPES } from "@/lib/utils";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { format, parseISO } from "date-fns";
@@ -16,6 +16,7 @@ import { PaymentSelector } from "@/components/shared/payment-selector";
 import { PremiumSelector } from "@/components/shared/premium-selector";
 import { TimeSelector } from "@/components/shared/time-selector";
 import { Modal } from "@/components/shared/modal";
+import { PlanCalculatorModal } from "@/components/shared/plan-calculator-modal";
 import { DayPicker } from "react-day-picker";
 
 function ClientProfileSkeleton() {
@@ -126,6 +127,7 @@ export default function ClientProfilePage() {
     message: ""
   });
   const [isRemovePresetModalOpen, setIsRemovePresetModalOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
   const triggerAlert = (title: string, message: string) => {
     setAlertConfig({ isOpen: true, title, message });
@@ -793,15 +795,25 @@ export default function ClientProfilePage() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 text-[15px] leading-5 font-semibold text-label tabular-nums">
-                <span>R$</span>
-                <InlineInput
-                  type="number"
-                  value={client.valor_plano?.toFixed(2) ?? "0.00"}
-                  onSave={(v) => updateMutation.mutate({ valor_plano: parseFloat(v) || 0 })}
-                  className="text-[15px] font-semibold text-label tabular-nums p-0 h-auto min-h-[24px] w-16 bg-transparent border-0"
-                />
-                <span className="text-[12px] font-medium text-label-secondary">/ mês</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCalculatorOpen(true)}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[11px] font-bold text-label border-0 transition-colors cursor-pointer"
+                >
+                  <Calculator size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Calcular</span>
+                </button>
+                <div className="flex items-center gap-1 text-[15px] leading-5 font-semibold text-label tabular-nums">
+                  <span>R$</span>
+                  <InlineInput
+                    type="number"
+                    value={client.valor_plano?.toFixed(2) ?? "0.00"}
+                    onSave={(v) => updateMutation.mutate({ valor_plano: parseFloat(v) || 0 })}
+                    className="text-[15px] font-semibold text-label tabular-nums p-0 h-auto min-h-[24px] w-16 bg-transparent border-0"
+                  />
+                  <span className="text-[12px] font-medium text-label-secondary">/ mês</span>
+                </div>
               </div>
             </div>
 
@@ -1574,6 +1586,19 @@ export default function ClientProfilePage() {
           </div>
         </div>
       </Modal>
+
+      <PlanCalculatorModal
+        isOpen={isCalculatorOpen}
+        onClose={() => setIsCalculatorOpen(false)}
+        clientName={client.nome}
+        onApply={({ totalValue, summary }) => {
+          updateMutation.mutate({
+            valor_plano: totalValue,
+            observacoes_plano: summary,
+          });
+          setIsCalculatorOpen(false);
+        }}
+      />
     </div>
   );
 }

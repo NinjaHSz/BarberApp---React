@@ -1,7 +1,7 @@
 "use client";
 
 import { useClients, useSupabase } from "@/hooks/use-data";
-import { Plus, Users, Pause, Play } from "lucide-react";
+import { Plus, Users, Pause, Play, Calculator } from "lucide-react";
 import { cn, PLAN_TYPES } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
 import { Modal } from "@/components/shared/modal";
@@ -9,6 +9,7 @@ import { InlineInput } from "@/components/shared/inline-input";
 import { AutocompleteInput } from "@/components/shared/autocomplete-input";
 import { PremiumSelector } from "@/components/shared/premium-selector";
 import { ExpandableSearch } from "@/components/shared/expandable-search";
+import { PlanCalculatorModal } from "@/components/shared/plan-calculator-modal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 
@@ -60,6 +61,12 @@ export default function PlansPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalPlan, setModalPlan] = useState("Mensal");
+  const [modalLimit, setModalLimit] = useState("4");
+  const [modalValue, setModalValue] = useState("");
+  const [modalPlanObs, setModalPlanObs] = useState("");
+  const [calculatorTarget, setCalculatorTarget] = useState<
+    null | { mode: "modal" } | { mode: "client"; id: string; nome: string }
+  >(null);
   const [editingPlan, setEditingPlan] = useState<any>(null);
   const [usageByClient, setUsageByClient] = useState<Record<string, number>>({});
 
@@ -203,6 +210,9 @@ export default function PlansPage() {
             type="button"
             onClick={() => {
               setModalPlan("Mensal");
+              setModalLimit("4");
+              setModalValue("");
+              setModalPlanObs("");
               setIsModalOpen(true);
             }}
             aria-label="Novo assinante"
@@ -259,7 +269,7 @@ export default function PlansPage() {
                     <th scope="col" className="bg-table-header px-3 text-right text-[12px] font-black text-label-secondary w-[116px]">
                       Valor
                     </th>
-                    <th scope="col" className="bg-table-header px-4 text-right text-[12px] font-black text-label-secondary w-[68px] rounded-tr-[20px]">
+                    <th scope="col" className="bg-table-header px-4 text-right text-[12px] font-black text-label-secondary w-[96px] rounded-tr-[20px]">
                       Ação
                     </th>
                   </tr>
@@ -404,28 +414,45 @@ export default function PlansPage() {
                         </td>
 
                         <td className={cn("px-4 py-1 text-right", isLastRow && "rounded-br-[20px]")}>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStatus(c)}
-                            aria-label={
-                              isPaused
-                                ? `Ativar assinatura de ${c.nome}`
-                                : `Pausar assinatura de ${c.nome}`
-                            }
-                            title={isPaused ? "Ativar plano" : "Pausar plano"}
-                            className={cn(
-                              "w-8 h-8 rounded-full inline-flex items-center justify-center border-0 transition-all duration-150 active:scale-[0.97] shrink-0 cursor-pointer",
-                              isPaused
-                                ? "bg-tint text-on-tint hover:opacity-90"
-                                : "bg-surface-elevated text-label hover:opacity-85"
-                            )}
-                          >
-                            {isPaused ? (
-                              <Play size={14} fill="currentColor" aria-hidden="true" />
-                            ) : (
-                              <Pause size={14} fill="currentColor" aria-hidden="true" />
-                            )}
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCalculatorTarget({
+                                  mode: "client",
+                                  id: String(c.id),
+                                  nome: c.nome,
+                                })
+                              }
+                              aria-label={`Calcular plano de ${c.nome}`}
+                              title="Calcular plano"
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center border-0 bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label transition-all duration-150 active:scale-[0.97] shrink-0 cursor-pointer"
+                            >
+                              <Calculator size={14} strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(c)}
+                              aria-label={
+                                isPaused
+                                  ? `Ativar assinatura de ${c.nome}`
+                                  : `Pausar assinatura de ${c.nome}`
+                              }
+                              title={isPaused ? "Ativar plano" : "Pausar plano"}
+                              className={cn(
+                                "w-8 h-8 rounded-full inline-flex items-center justify-center border-0 transition-all duration-150 active:scale-[0.97] shrink-0 cursor-pointer",
+                                isPaused
+                                  ? "bg-tint text-on-tint hover:opacity-90"
+                                  : "bg-surface-elevated text-label hover:opacity-85"
+                              )}
+                            >
+                              {isPaused ? (
+                                <Play size={14} fill="currentColor" aria-hidden="true" />
+                              ) : (
+                                <Pause size={14} fill="currentColor" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -439,7 +466,9 @@ export default function PlansPage() {
 
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          if (!calculatorTarget) setIsModalOpen(false);
+        }}
         title="Novo assinante"
       >
         <form
@@ -452,6 +481,7 @@ export default function PlansPage() {
               plano_pagamento: new Date().toISOString().split("T")[0],
               limite_cortes: parseInt(String(formData.get("limite_cortes"))) || 99,
               valor_plano: parseFloat(String(formData.get("valor_plano"))) || 0,
+              ...(modalPlanObs ? { observacoes_plano: modalPlanObs } : {}),
             };
             saveMutation.mutate(data);
           }}
@@ -508,22 +538,35 @@ export default function PlansPage() {
                 id="plan-limit"
                 type="number"
                 name="limite_cortes"
-                defaultValue={99}
+                value={modalLimit}
+                onChange={(e) => setModalLimit(e.target.value)}
                 className="figma-form-input tabular-nums"
               />
             </div>
           </div>
 
           <div className="figma-form-group">
-            <label htmlFor="plan-value" className="figma-form-label">
-              Valor do plano (R$)
-            </label>
+            <div className="figma-form-label-row">
+              <label htmlFor="plan-value" className="figma-form-label">
+                Valor do plano (R$)
+              </label>
+              <button
+                type="button"
+                onClick={() => setCalculatorTarget({ mode: "modal" })}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[11px] font-bold text-label border-0 transition-colors cursor-pointer"
+              >
+                <Calculator size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>Calcular</span>
+              </button>
+            </div>
             <input
               id="plan-value"
               type="number"
               step="0.01"
               name="valor_plano"
               placeholder="0,00"
+              value={modalValue}
+              onChange={(e) => setModalValue(e.target.value)}
               required
               className="figma-form-input tabular-nums"
             />
@@ -538,6 +581,31 @@ export default function PlansPage() {
           </button>
         </form>
       </Modal>
+
+      <PlanCalculatorModal
+        isOpen={Boolean(calculatorTarget)}
+        clientName={
+          calculatorTarget?.mode === "client"
+            ? calculatorTarget.nome
+            : undefined
+        }
+        onClose={() => setCalculatorTarget(null)}
+        onApply={({ totalValue, summary }) => {
+          if (calculatorTarget?.mode === "modal") {
+            setModalValue(totalValue.toFixed(2));
+            setModalPlanObs(summary);
+          } else if (calculatorTarget?.mode === "client") {
+            updateMutation.mutate({
+              id: calculatorTarget.id,
+              data: {
+                valor_plano: totalValue,
+                observacoes_plano: summary,
+              },
+            });
+          }
+          setCalculatorTarget(null);
+        }}
+      />
     </div>
   );
 }

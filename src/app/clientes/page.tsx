@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   List,
   Calendar,
+  Calculator,
 } from "lucide-react";
 import { cn, PLAN_TYPES } from "@/lib/utils";
 import { useState, useMemo } from "react";
@@ -21,6 +22,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { InlineInput } from "@/components/shared/inline-input";
 import { ExpandableSearch } from "@/components/shared/expandable-search";
+import { PlanCalculatorModal } from "@/components/shared/plan-calculator-modal";
 
 function cleanPhone(phone: string): string {
   if (!phone) return "";
@@ -86,6 +88,10 @@ export default function ClientsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<any>(null);
   const [modalPlan, setModalPlan] = useState("Nenhum");
+  const [modalPlanValue, setModalPlanValue] = useState("");
+  const [modalPlanLimit, setModalPlanLimit] = useState("0");
+  const [modalPlanObs, setModalPlanObs] = useState("");
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("list");
 
   // State for Delete Confirmation Modal
@@ -208,6 +214,13 @@ export default function ClientsPage() {
 
   const handleOpenModal = (client: any = null) => {
     setModalPlan(client?.plano || "Nenhum");
+    setModalPlanValue(
+      client?.valor_plano != null ? String(client.valor_plano) : ""
+    );
+    setModalPlanLimit(
+      client?.limite_cortes != null ? String(client.limite_cortes) : "0"
+    );
+    setModalPlanObs(client?.observacoes_plano || "");
     setEditingClient(
       client || {
         nome: "",
@@ -575,10 +588,12 @@ export default function ClientsPage() {
         </section>
       )}
 
-      {/* Create / Edit Client Modal */}
+      {/* Create/Edit Client Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          if (!isCalculatorOpen) setIsModalOpen(false);
+        }}
         title={editingClient?.id ? "Editar cliente" : "Novo cliente"}
       >
         <form
@@ -592,6 +607,7 @@ export default function ClientsPage() {
               valor_plano: parseFloat(String(formData.get("valor_plano"))) || 0,
               limite_cortes:
                 parseInt(String(formData.get("limite_cortes"))) || 0,
+              observacoes_plano: String(formData.get("observacoes_plano") || ""),
               observacoes_cliente: String(formData.get("observacoes_cliente")),
             };
             if (editingClient?.id) data.id = editingClient.id;
@@ -655,15 +671,28 @@ export default function ClientsPage() {
               />
             </div>
             <div className="figma-form-group">
-              <label htmlFor="client-valor-plano" className="figma-form-label">
-                Valor do plano (R$)
-              </label>
+              <div className="figma-form-label-row">
+                <label htmlFor="client-valor-plano" className="figma-form-label">
+                  Valor do plano (R$)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsCalculatorOpen(true)}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[11px] font-bold text-label border-0 transition-colors cursor-pointer"
+                >
+                  <Calculator size={13} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Calcular</span>
+                </button>
+              </div>
+              <input type="hidden" name="limite_cortes" value={modalPlanLimit} />
+              <input type="hidden" name="observacoes_plano" value={modalPlanObs} />
               <input
                 id="client-valor-plano"
                 type="number"
                 name="valor_plano"
                 step="0.01"
-                defaultValue={editingClient?.valor_plano}
+                value={modalPlanValue}
+                onChange={(e) => setModalPlanValue(e.target.value)}
                 className="figma-form-input tabular-nums"
               />
             </div>
@@ -847,6 +876,17 @@ export default function ClientsPage() {
           </button>
         </div>
       </Modal>
+
+      <PlanCalculatorModal
+        isOpen={isCalculatorOpen}
+        onClose={() => setIsCalculatorOpen(false)}
+        clientName={editingClient?.nome || undefined}
+        onApply={({ totalValue, summary }) => {
+          setModalPlanValue(totalValue.toFixed(2));
+          setModalPlanObs(summary);
+          setIsCalculatorOpen(false);
+        }}
+      />
     </div>
   );
 }
