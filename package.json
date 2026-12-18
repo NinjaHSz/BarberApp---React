@@ -7,8 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "backup": "node scripts/backup.js",
-    "sync-avatars": "node scripts/sync-avatars.js"
+    "backup": "node scripts/backup.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.97.0",
@@ -20,11 +19,9 @@
     "lucide-react": "^0.575.0",
     "next": "16.1.6",
     "react": "19.2.3",
-    "react-aria-components": "^1.19.0",
     "react-chartjs-2": "^5.3.1",
     "react-day-picker": "^10.0.1",
     "react-dom": "19.2.3",
-    "recharts": "^3.7.0",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {

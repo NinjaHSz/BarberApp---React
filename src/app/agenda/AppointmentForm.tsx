@@ -1,15 +1,13 @@
 "use client";
 
-import { useState, useCallback, memo, useRef, useEffect, useMemo } from "react";
-import { Search, Calendar, Clock, Coffee, Copy, Sun, Sunset, Moon, List, ChevronDown } from "lucide-react";
+import { useState, useCallback, memo, useRef, useEffect } from "react";
+import { Calendar, Clock, Coffee, Copy, Sun, Sunset, List, ChevronDown } from "lucide-react";
 import { format } from "date-fns";
 import { AutocompleteInput, type Suggestion } from "@/components/shared/autocomplete-input";
 import { cn } from "@/lib/utils";
 import { PaymentSelector } from "@/components/shared/payment-selector";
 import { supabase } from "@/lib/supabase";
 import { DayPicker } from "react-day-picker";
-import { TimeField, DateInput, DateSegment } from "react-aria-components";
-import { Time } from "@internationalized/date";
 
 interface AppointmentRecord {
   id?: string;
@@ -55,26 +53,10 @@ export const AppointmentForm = memo(function AppointmentForm({
   const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  
-  const [calendarDate, setCalendarDate] = useState(() => {
-    if (initial.date) {
-      const [y, m, d] = initial.date.split("-").map(Number);
-      return new Date(y, m - 1, d);
-    }
-    return new Date();
-  });
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const timePickerRef = useRef<HTMLDivElement>(null);
-
-  // Sync state if form date changes from outside (e.g. autofill or suggestions)
-  useEffect(() => {
-    if (form.date) {
-      const [y, m, d] = form.date.split("-").map(Number);
-      setCalendarDate(new Date(y, m - 1, d));
-    }
-  }, [form.date]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -91,32 +73,6 @@ export const AppointmentForm = memo(function AppointmentForm({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  const hoursList = useMemo(() => {
-    const list = [];
-    for (let h = 7; h <= 22; h++) {
-      const padH = String(h).padStart(2, "0");
-      list.push(`${padH}:00`);
-      list.push(`${padH}:30`);
-    }
-    return list;
-  }, []);
-
-  const calendarDays = useMemo(() => {
-    const year = calendarDate.getFullYear();
-    const month = calendarDate.getMonth();
-    const firstDayIndex = new Date(year, month, 1).getDay();
-    const totalDays = new Date(year, month + 1, 0).getDate();
-
-    const days = [];
-    for (let i = 0; i < firstDayIndex; i++) {
-      days.push(null);
-    }
-    for (let i = 1; i <= totalDays; i++) {
-      days.push(new Date(year, month, i));
-    }
-    return days;
-  }, [calendarDate]);
 
   const set = useCallback(<K extends keyof AppointmentRecord>(key: K, value: AppointmentRecord[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));
@@ -240,7 +196,7 @@ export const AppointmentForm = memo(function AppointmentForm({
     const label = { manha: "Manhã", tarde: "Tarde", tudo: "Todos" }[period];
     const dateFormatted = format(currentDate, "dd/MM/yyyy");
     
-    let text = `📅 *AGENDA — ${dateFormatted}*\n\n`;
+    let text = `*AGENDA — ${dateFormatted}*\n\n`;
     const times: string[] = [];
 
     filtered.forEach(s => {
@@ -257,45 +213,65 @@ export const AppointmentForm = memo(function AppointmentForm({
   }, [freeSlots, currentDate, onCopy]);
 
   return (
-    <div className="flex flex-col gap-3 py-2 w-full">
-      {/* Cliente */}
-      <div className="figma-form-group">
-        <div className="figma-form-label-row">
-          <label className="figma-form-label">Cliente</label>
-          <button
-            type="button"
-            onClick={handleSetBreak}
-            className="text-[10px] font-bold uppercase tracking-wider text-brand-primary hover:text-white transition-all flex items-center gap-1 border-none bg-transparent h-auto p-0 cursor-pointer"
-          >
-            <Coffee size={12} /> Pausa
-          </button>
+    <div className="flex flex-col gap-4 pt-1 w-full">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Row 1: Cliente | Procedimento */}
+        <div className="figma-form-group">
+          <div className="figma-form-label-row min-h-[24px]">
+            <label className="figma-form-label">Cliente</label>
+            <button
+              type="button"
+              onClick={handleSetBreak}
+              className="text-[12px] leading-[16px] font-medium text-label-secondary hover:text-label hover:bg-surface-elevated rounded-[10px] px-2.5 py-1 active:scale-[0.97] transition-all duration-150 inline-flex items-center gap-1.5 border-0 cursor-pointer"
+            >
+              <Coffee size={13} strokeWidth={1.75} /> Pausa
+            </button>
+          </div>
+          <div className="w-full">
+            <AutocompleteInput
+              value={form.client || ""}
+              onChange={(val) => set("client", val)}
+              onSelect={handleSelectClient}
+              suggestions={clientSuggestions}
+              placeholder="Digite o nome do cliente..."
+              inputClassName="figma-form-input bg-surface-subtle rounded-[14px] border-0 focus:bg-surface-elevated font-medium"
+            />
+          </div>
         </div>
-        <div className="w-full">
+
+        <div className="figma-form-group">
+          <div className="figma-form-label-row min-h-[24px]">
+            <label className="figma-form-label">Procedimento</label>
+          </div>
           <AutocompleteInput
-            value={form.client || ""}
-            onChange={val => set("client", val)}
-            onSelect={handleSelectClient}
-            suggestions={clientSuggestions}
-            placeholder="Digite o nome do cliente..."
-            inputClassName="uppercase font-bold figma-form-input"
+            value={form.service || ""}
+            onChange={(val) => set("service", val)}
+            onSelect={handleSelectService}
+            suggestions={serviceSuggestions}
+            placeholder="Digite o serviço..."
+            inputClassName="figma-form-input bg-surface-subtle rounded-[14px] border-0 focus:bg-surface-elevated font-medium"
           />
         </div>
-      </div>
 
-      {/* Data + Horário */}
-      <div className="grid grid-cols-2 gap-3">
+        {/* Row 2: Data | Horário */}
         <div className="figma-form-group relative" ref={datePickerRef}>
           <label className="figma-form-label">Data</label>
           <button
             type="button"
-            onClick={() => setShowDatePicker(p => !p)}
-            className="figma-form-input text-left font-bold flex items-center justify-between cursor-pointer"
+            aria-label="Selecionar data"
+            aria-expanded={showDatePicker}
+            onClick={() => setShowDatePicker((p) => !p)}
+            className="figma-form-input bg-surface-subtle rounded-[14px] border-0 hover:bg-surface-elevated focus:bg-surface-elevated text-left font-medium tabular-nums flex items-center justify-between cursor-pointer"
           >
-            <span>{form.date ? format(new Date(form.date + "T12:00:00"), "dd/MM/yyyy") : "Selecionar Data"}</span>
-            <Calendar size={14} className="text-text-secondary" />
+            <span>
+              {form.date
+                ? format(new Date(form.date + "T12:00:00"), "dd/MM/yyyy")
+                : "Selecionar data"}
+            </span>
+            <Calendar size={15} strokeWidth={1.75} className="text-label-secondary shrink-0" />
           </button>
           {showDatePicker && (
-            <div className="absolute left-0 top-full mt-2 z-[2000] bg-[#121214] border border-white/[0.05] rounded-3xl shadow-2xl p-3 figma-datepicker-popover">
+            <div className="liquid-glass absolute left-0 top-full mt-2 z-[2000] rounded-[20px] border-0 p-3 figma-datepicker-popover">
               <DayPicker
                 mode="single"
                 selected={form.date ? new Date(form.date + "T12:00:00") : undefined}
@@ -316,18 +292,22 @@ export const AppointmentForm = memo(function AppointmentForm({
           <label className="figma-form-label">Horário</label>
           <button
             type="button"
-            onClick={() => setShowTimePicker(p => !p)}
-            className="figma-form-input text-left font-bold flex items-center justify-between cursor-pointer"
+            aria-label="Selecionar horário"
+            aria-expanded={showTimePicker}
+            onClick={() => setShowTimePicker((p) => !p)}
+            className="figma-form-input bg-surface-subtle rounded-[14px] border-0 hover:bg-surface-elevated focus:bg-surface-elevated text-left font-medium tabular-nums flex items-center justify-between cursor-pointer"
           >
-            <span>{form.time || "Selecionar Horário"}</span>
-            <Clock size={14} className="text-text-secondary" />
+            <span>{form.time || "Selecionar horário"}</span>
+            <Clock size={15} strokeWidth={1.75} className="text-label-secondary shrink-0" />
           </button>
           {showTimePicker && (
-            <div className="absolute right-0 top-full mt-2 z-[2000] bg-[#121214] border border-white/[0.05] rounded-3xl shadow-2xl p-3 w-[180px] flex gap-2 h-[180px]">
+            <div className="liquid-glass absolute right-0 top-full mt-2 z-[2000] rounded-[20px] border-0 p-3 w-[184px] flex gap-2 h-[200px]">
               {/* Hour Wheel */}
               <div className="flex-1 overflow-y-auto custom-scroll flex flex-col gap-1 text-center pr-1 snap-y snap-mandatory">
-                <div className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1 border-b border-white/5 pb-1">H</div>
-                {Array.from({ length: 16 }, (_, i) => String(i + 7).padStart(2, "0")).map(h => {
+                <div className="text-[11px] font-medium text-label-tertiary mb-1 bg-surface-subtle rounded-[8px] py-1">
+                  Hora
+                </div>
+                {Array.from({ length: 16 }, (_, i) => String(i + 7).padStart(2, "0")).map((h) => {
                   const currentHour = form.time ? form.time.split(":")[0] : "08";
                   const isSelected = currentHour === h;
                   return (
@@ -339,10 +319,10 @@ export const AppointmentForm = memo(function AppointmentForm({
                         set("time", `${h}:${m}`);
                       }}
                       className={cn(
-                        "w-full py-1 rounded-xl text-[11px] font-bold border-none cursor-pointer transition-all snap-center",
-                        isSelected 
-                          ? "bg-brand-primary text-surface-page font-black" 
-                          : "text-text-secondary hover:bg-white/5"
+                        "w-full py-1.5 rounded-[10px] text-[12px] font-medium tabular-nums border-0 cursor-pointer transition-all duration-150 active:scale-[0.97] snap-center",
+                        isSelected
+                          ? "bg-tint text-on-tint font-semibold"
+                          : "text-label-secondary hover:bg-surface-elevated hover:text-label"
                       )}
                     >
                       {h}
@@ -350,11 +330,13 @@ export const AppointmentForm = memo(function AppointmentForm({
                   );
                 })}
               </div>
-              
+
               {/* Minutes Wheel */}
               <div className="flex-1 overflow-y-auto custom-scroll flex flex-col gap-1 text-center pr-1 snap-y snap-mandatory">
-                <div className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1 border-b border-white/5 pb-1">M</div>
-                {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0")).map(m => {
+                <div className="text-[11px] font-medium text-label-tertiary mb-1 bg-surface-subtle rounded-[8px] py-1">
+                  Min
+                </div>
+                {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0")).map((m) => {
                   const currentMin = form.time ? form.time.split(":")[1] : "00";
                   const isSelected = currentMin === m;
                   return (
@@ -366,10 +348,10 @@ export const AppointmentForm = memo(function AppointmentForm({
                         set("time", `${h}:${m}`);
                       }}
                       className={cn(
-                        "w-full py-1 rounded-xl text-[11px] font-bold border-none cursor-pointer transition-all snap-center",
-                        isSelected 
-                          ? "bg-brand-primary text-surface-page font-black" 
-                          : "text-text-secondary hover:bg-white/5"
+                        "w-full py-1.5 rounded-[10px] text-[12px] font-medium tabular-nums border-0 cursor-pointer transition-all duration-150 active:scale-[0.97] snap-center",
+                        isSelected
+                          ? "bg-tint text-on-tint font-semibold"
+                          : "text-label-secondary hover:bg-surface-elevated hover:text-label"
                       )}
                     >
                       {m}
@@ -380,105 +362,112 @@ export const AppointmentForm = memo(function AppointmentForm({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Horários livres */}
-      {freeSlots.length > 0 && (
-        <div className="figma-form-group">
-          <div className="figma-form-label-row">
-            <label className="figma-form-label">
-              Sugestões de Horário Livre
-            </label>
-            <div className="relative" ref={dropdownRef}>
-              <button
-                type="button"
-                onClick={() => setShowPeriodPicker(p => !p)}
-                className="text-[10px] font-bold uppercase tracking-wider text-brand-primary hover:text-white transition-all flex items-center gap-1 border-none bg-transparent h-auto p-0 cursor-pointer"
-              >
-                <Copy size={12} /> Copiar Lista <ChevronDown size={10} className={`transition-transform ${showPeriodPicker ? "rotate-180" : ""}`} />
-              </button>
-            {showPeriodPicker && (
-              <div className="absolute right-0 top-full mt-2 z-50 bg-[#121214] border border-white/[0.05] rounded-2xl shadow-2xl shadow-black/50 overflow-hidden min-w-[140px]">
-                {([
-                  { key: "manha", label: "Manhã",  icon: <Sun size={12} /> },
-                  { key: "tarde", label: "Tarde",  icon: <Sunset size={12} /> },
-                  { key: "tudo",  label: "Todos",   icon: <List size={12} /> },
-                ] as const).map(({ key, label, icon }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleCopySlots(key)}
-                    className="w-full flex items-center gap-2.5 px-4 py-3 text-[11px] font-black text-text-secondary hover:bg-surface-subtle hover:text-white transition-all border-none text-left cursor-pointer"
+        {/* Row 3: Horários livres */}
+        {freeSlots.length > 0 && (
+          <div className="figma-form-group md:col-span-2">
+            <div className="figma-form-label-row">
+              <label className="figma-form-label">
+                Horários livres
+              </label>
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  type="button"
+                  aria-expanded={showPeriodPicker}
+                  aria-haspopup="menu"
+                  onClick={() => setShowPeriodPicker((p) => !p)}
+                  className="text-[12px] leading-[16px] font-medium text-label-secondary hover:text-label hover:bg-surface-elevated rounded-[10px] px-2.5 py-1 active:scale-[0.97] transition-all duration-150 inline-flex items-center gap-1.5 border-0 cursor-pointer"
+                >
+                  <Copy size={12} strokeWidth={1.75} />
+                  Copiar lista
+                  <ChevronDown
+                    size={12}
+                    strokeWidth={1.75}
+                    className={cn(
+                      "transition-transform duration-150",
+                      showPeriodPicker && "rotate-180"
+                    )}
+                  />
+                </button>
+                {showPeriodPicker && (
+                  <div
+                    role="menu"
+                    className="liquid-glass absolute right-0 top-full mt-1.5 z-50 rounded-[14px] border-0 p-1.5 min-w-[152px]"
                   >
-                    {icon} {label}
-                  </button>
-                ))}
+                    {(
+                      [
+                        { key: "manha", label: "Manhã", icon: <Sun size={14} strokeWidth={1.75} /> },
+                        { key: "tarde", label: "Tarde", icon: <Sunset size={14} strokeWidth={1.75} /> },
+                        { key: "tudo", label: "Todos", icon: <List size={14} strokeWidth={1.75} /> },
+                      ] as const
+                    ).map(({ key, label, icon }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleCopySlots(key)}
+                        className="w-full flex items-center gap-2.5 px-3 min-h-[40px] rounded-[10px] text-[14px] font-medium text-label-secondary hover:bg-surface-elevated hover:text-label active:scale-[0.97] transition-all duration-150 text-left border-0 cursor-pointer"
+                      >
+                        <span className="text-label-tertiary">{icon}</span>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1 pt-0.5 custom-scroll scrollbar-none snap-x">
+              {freeSlots.map((s) => {
+                const isSelected = form.time === s.time;
+                return (
+                  <button
+                    key={s.time}
+                    type="button"
+                    onClick={() => set("time", s.time)}
+                    className={cn(
+                      "figma-free-slot shrink-0 snap-start min-h-[38px] sm:min-h-[34px]",
+                      isSelected && "figma-free-slot-active"
+                    )}
+                  >
+                    {s.time}
+                  </button>
+                );
+              })}
             </div>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 pt-0.5 custom-scroll scrollbar-none snap-x">
-            {freeSlots.map(s => {
-              const isSelected = form.time === s.time;
-              return (
-                <button
-                  key={s.time}
-                  type="button"
-                  onClick={() => set("time", s.time)}
-                  className={cn("figma-free-slot border-none shrink-0 snap-start", isSelected && "figma-free-slot-active")}
-                >
-                  {s.time}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* Serviço */}
-      <div className="figma-form-group">
-        <label className="figma-form-label">Serviço</label>
-        <AutocompleteInput
-          value={form.service || ""}
-          onChange={val => set("service", val)}
-          onSelect={handleSelectService}
-          suggestions={serviceSuggestions}
-          placeholder="Digite o serviço..."
-          inputClassName="uppercase font-bold figma-form-input"
-        />
-      </div>
-
-      {/* Valor + Pagamento */}
-      <div className="grid grid-cols-2 gap-3">
+        {/* Row 4: Valor (R$) | Forma de pagamento */}
         <div className="figma-form-group">
           <label className="figma-form-label">Valor (R$)</label>
           <input
             type="number"
             step="0.01"
             value={form.value ?? 0}
-            onChange={e => set("value", parseFloat(e.target.value) || 0)}
-            className="figma-form-input font-bold"
-            placeholder="0.00"
+            onChange={(e) => set("value", parseFloat(e.target.value) || 0)}
+            className="figma-form-input bg-surface-subtle rounded-[14px] border-0 focus:bg-surface-elevated font-medium tabular-nums"
+            placeholder="0,00"
           />
         </div>
+
         <div className="figma-form-group">
-          <label className="figma-form-label">Pagamento</label>
+          <label className="figma-form-label">Forma de pagamento</label>
           <PaymentSelector
             value={form.paymentMethod || ""}
-            onChange={val => set("paymentMethod", val)}
+            onChange={(val) => set("paymentMethod", val)}
           />
         </div>
-      </div>
 
-      {/* Observações */}
-      <div className="figma-form-group">
-        <label className="figma-form-label">Observações</label>
-        <textarea
-          placeholder="Informações adicionais..."
-          value={form.observations || ""}
-          onChange={e => set("observations", e.target.value)}
-          className="figma-form-textarea font-medium !h-16 py-2.5"
-        />
+        {/* Row 5: Observações */}
+        <div className="figma-form-group md:col-span-2">
+          <label className="figma-form-label">Observações</label>
+          <textarea
+            placeholder="Informações adicionais..."
+            value={form.observations || ""}
+            onChange={(e) => set("observations", e.target.value)}
+            className="figma-form-textarea bg-surface-subtle rounded-[14px] border-0 focus:bg-surface-elevated !min-h-[76px] normal-case placeholder:normal-case"
+          />
+        </div>
       </div>
 
       {/* Salvar */}
@@ -487,15 +476,15 @@ export const AppointmentForm = memo(function AppointmentForm({
         onClick={() => {
           const serviceVal = form.service?.trim() || "A DEFINIR";
           const formattedService = /^\d+$/.test(serviceVal) ? `${serviceVal}º DIA` : serviceVal;
-          onSave({ 
-            ...form, 
+          onSave({
+            ...form,
             client: form.client?.trimEnd() || "---",
-            service: formattedService 
+            service: formattedService,
           });
         }}
-        className="w-full py-3 mt-2 rounded-2xl bg-brand-primary text-surface-page text-[11px] font-black uppercase tracking-widest border-none hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-brand-primary/10"
+        className="w-full h-[44px] mt-1 rounded-full bg-tint text-on-tint hover:opacity-90 text-[14px] leading-[20px] font-medium active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
       >
-        Salvar Agendamento
+        Salvar agendamento
       </button>
     </div>
   );

@@ -1,17 +1,56 @@
 "use client";
 
 import { useClients, useSupabase } from "@/hooks/use-data";
-import { Plus, Search, Users, Clock, Banknote, RotateCcw, Pause, Edit2, Play, Crown, XCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Plus, Users, Pause, Play } from "lucide-react";
+import { cn, PLAN_TYPES } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
-import { format, parseISO, differenceInDays } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { PremiumSelector } from "@/components/shared/premium-selector";
 import { Modal } from "@/components/shared/modal";
 import { InlineInput } from "@/components/shared/inline-input";
 import { AutocompleteInput } from "@/components/shared/autocomplete-input";
+import { PremiumSelector } from "@/components/shared/premium-selector";
+import { ExpandableSearch } from "@/components/shared/expandable-search";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+
+function PlansSkeleton() {
+  return (
+    <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 space-y-6 animate-pulse">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="space-y-2 shrink-0">
+          <div className="h-[34px] w-32 rounded-[10px] bg-surface-subtle" />
+          <div className="h-4 w-64 rounded-[6px] bg-surface" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+          <div className="h-[44px] md:h-[40px] w-full sm:w-[240px] rounded-[14px] bg-surface-subtle" />
+          <div className="w-[44px] h-[44px] md:w-[40px] md:h-[40px] rounded-full bg-surface-subtle shrink-0" />
+        </div>
+      </div>
+
+      <div className="bg-surface rounded-[20px] border-0">
+        <div className="h-[38px] bg-surface-subtle rounded-t-[20px]" />
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className={cn(
+              "h-[48px] px-4 flex items-center justify-between gap-4",
+              i % 2 === 0 ? "bg-surface" : "bg-surface-row",
+              i === 5 && "rounded-b-[20px]"
+            )}
+          >
+            <div className="h-3.5 w-36 rounded-[6px] bg-surface-subtle" />
+            <div className="hidden sm:block h-[26px] w-28 rounded-full bg-surface-subtle" />
+            <div className="hidden md:block h-3.5 w-36 rounded-[6px] bg-surface-subtle" />
+            <div className="hidden lg:block h-3.5 w-28 rounded-[6px] bg-surface-subtle" />
+            <div className="flex items-center gap-3">
+              <div className="h-4 w-20 rounded-[6px] bg-surface-subtle" />
+              <div className="w-8 h-8 rounded-full bg-surface-subtle shrink-0" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function PlansPage() {
   const queryClient = useQueryClient();
@@ -20,23 +59,37 @@ export default function PlansPage() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalPlan, setModalPlan] = useState("Mensal");
   const [editingPlan, setEditingPlan] = useState<any>(null);
   const [usageByClient, setUsageByClient] = useState<Record<string, number>>({});
 
   const clientsWithPlans = useMemo(() => {
-    return clients.filter(c => c.plano && c.plano !== "Nenhum");
+    return clients.filter((c) => c.plano && c.plano !== "Nenhum");
   }, [clients]);
+
+  const totalMonthlyRevenue = useMemo(() => {
+    return clientsWithPlans
+      .filter((c) => c.plano !== "Pausado")
+      .reduce((sum, c) => sum + (Number(c.valor_plano) || 0), 0);
+  }, [clientsWithPlans]);
+
+  const formattedRevenue = useMemo(() => {
+    return totalMonthlyRevenue.toLocaleString("pt-BR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }, [totalMonthlyRevenue]);
 
   const filteredPlans = useMemo(() => {
     let result = [...clientsWithPlans];
     if (searchTerm) {
       const s = searchTerm.toLowerCase();
-      result = result.filter(c => c.nome?.toLowerCase().includes(s));
+      result = result.filter((c) => c.nome?.toLowerCase().includes(s));
     }
     return result.sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
   }, [clientsWithPlans, searchTerm]);
 
-  // Usos reais por cliente: query no banco filtrando desde o último agendamento de renovação
+  // Real usage per client: query appointments since the latest renewal appointment
   useEffect(() => {
     if (!clientsWithPlans.length) return;
     const fetchUsage = async () => {
@@ -44,8 +97,7 @@ export default function PlansPage() {
       await Promise.all(
         clientsWithPlans.map(async (c) => {
           const clientName = c.nome || "";
-          
-          // Find the latest "RENOVAÇÃO" appointment date for this client
+
           const { data: latestRenov } = await supabase
             .from("agendamentos")
             .select("data")
@@ -55,9 +107,7 @@ export default function PlansPage() {
             .limit(1);
 
           const startDate = latestRenov?.[0]?.data;
-          const todayStr = format(new Date(), "yyyy-MM-dd");
 
-          // Count usage from that date forward
           let query = supabase
             .from("agendamentos")
             .select("data, procedimento")
@@ -69,8 +119,8 @@ export default function PlansPage() {
           }
 
           const { data: usageData } = await query;
-          
-          const filteredUsage = (usageData || []).filter(u => {
+
+          const filteredUsage = (usageData || []).filter((u) => {
             const proc = (u.procedimento || "").toUpperCase().trim();
             if (proc === "RENOVAÇÃO 1º DIA") return true;
             return /^(\d+)º\s*DIA$/.test(proc);
@@ -84,9 +134,8 @@ export default function PlansPage() {
     fetchUsage();
   }, [clientsWithPlans, supabase]);
 
-  // Mutations
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string, data: any }) => {
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
       const { error } = await supabase.from("clientes").update(data).eq("id", id);
       if (error) throw error;
     },
@@ -95,9 +144,14 @@ export default function PlansPage() {
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
-      const existing = clients.find(c => c.nome?.toLowerCase() === data.nome.toLowerCase());
+      const existing = clients.find(
+        (c) => c.nome?.toLowerCase() === data.nome.toLowerCase()
+      );
       if (existing) {
-        const { error } = await supabase.from("clientes").update(data).eq("id", existing.id);
+        const { error } = await supabase
+          .from("clientes")
+          .update(data)
+          .eq("id", existing.id);
         if (error) throw error;
       } else {
         const { error } = await supabase.from("clientes").insert([data]);
@@ -111,215 +165,375 @@ export default function PlansPage() {
     },
   });
 
-
-
   const handleToggleStatus = (client: any) => {
     const newStatus = client.plano === "Pausado" ? "Mensal" : "Pausado";
     updateMutation.mutate({
       id: client.id,
-      data: { plano: newStatus }
+      data: { plano: newStatus },
     });
   };
 
   if (loadingClients) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-primary"></div>
-      </div>
-    );
+    return <PlansSkeleton />;
   }
 
   return (
-    <div className="px-4 pt-6 sm:px-8 sm:pt-6 space-y-6 animate-in fade-in duration-500 pb-32 max-w-7xl mx-auto">
-      {/* Header and Search/Controls Row */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex items-center gap-4 shrink-0">
-          <div>
-            <h2 className="text-3xl font-black tracking-tight text-text-primary uppercase italic leading-none">
-              Gestão de Planos <span className="text-text-secondary font-medium lowercase">({clientsWithPlans.length})</span>
-            </h2>
-            <p className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em] mt-1">Retenção e Fidelidade VIP</p>
-          </div>
+    <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 space-y-6">
+      <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex flex-col gap-1 shrink-0">
+          <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-label">
+            Planos
+          </h1>
+          <p className="text-[14px] leading-[20px] font-medium text-label-secondary tabular-nums">
+            {clientsWithPlans.length}{" "}
+            {clientsWithPlans.length === 1 ? "assinante" : "assinantes"} · Receita mensal R${" "}
+            {formattedRevenue}
+          </p>
         </div>
 
-        {/* Controls Container */}
-        <div className="flex flex-wrap items-center gap-3 flex-1 xl:justify-end">
-          {/* Search Box */}
-          <div className="flex flex-wrap gap-2 items-center bg-surface-section/30 p-2 rounded-2xl border-none shadow-2xl flex-1 max-w-xl">
-            <div className="flex-1 min-w-[200px] relative group">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-brand-primary transition-colors" size={14} />
-              <input
-                type="text"
-                placeholder="Buscar por nome do assinante..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-surface-page/50 border-none pl-9 pr-3 h-9 rounded-xl outline-none focus:bg-surface-page/80 transition-all font-bold text-[10px] uppercase text-white shadow-inner"
-              />
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+          <ExpandableSearch
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Buscar assinante pelo nome..."
+            ariaLabel="Buscar assinante por nome"
+          />
 
-          {/* Cadastrar button as a small square next to search */}
           <button
-            onClick={() => setIsModalOpen(true)}
-            className="w-10 h-10 bg-brand-primary text-surface-page rounded-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand-primary/10 border-none shrink-0 cursor-pointer"
-            title="Novo Assinante"
+            type="button"
+            onClick={() => {
+              setModalPlan("Mensal");
+              setIsModalOpen(true);
+            }}
+            aria-label="Novo assinante"
+            title="Novo assinante"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] md:w-[40px] md:h-[40px] rounded-full bg-tint text-on-tint border-0 transition-transform duration-150 hover:opacity-90 active:scale-[0.97] shrink-0 cursor-pointer"
           >
-            <Plus size={18} />
+            <Plus size={20} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Plan Rows */}
-      <div className="space-y-2">
+      <section aria-label="Lista de assinantes">
         {filteredPlans.length === 0 ? (
-          <div className="py-20 text-center text-text-muted italic text-[10px] uppercase font-bold tracking-widest opacity-20">Nenhum assinante encontrado</div>
+          <div className="bg-surface rounded-[20px] border-0 py-16 px-6 flex flex-col items-center justify-center text-center">
+            <div className="w-11 h-11 rounded-full bg-surface-subtle border-0 flex items-center justify-center text-label-secondary mb-3">
+              <Users size={18} strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <p className="text-[15px] font-medium text-label">
+              Nenhum assinante encontrado
+            </p>
+            <p className="text-[13px] text-label-secondary mt-1 max-w-xs">
+              {searchTerm
+                ? "Tente ajustar o termo de busca para localizar o cliente."
+                : "Cadastre um novo assinante para acompanhar o uso do plano."}
+            </p>
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 h-[36px] rounded-full bg-surface-subtle hover:bg-surface-elevated border-0 text-[13px] font-medium text-label active:scale-[0.97] transition-all duration-150 cursor-pointer"
+              >
+                Limpar busca
+              </button>
+            )}
+          </div>
         ) : (
-          filteredPlans.map((c) => {
-            return (
-              <div key={c.id} className="bg-surface-section/20 p-3 lg:p-5 rounded-[1.5rem] lg:rounded-[2rem] transition-all group flex flex-col lg:flex-row items-center gap-4 lg:gap-8 border-none hover:bg-surface-section/40">
-                {/* User Info */}
-                <div className="flex items-center gap-3 lg:gap-5 w-full lg:w-72 shrink-0">
-                   <div className="w-10 h-10 lg:w-12 lg:h-12 rounded-xl lg:rounded-[1.25rem] bg-surface-page flex items-center justify-center text-brand-primary font-black text-base lg:text-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in">
-                      {c.foto_url ? (
-                        <img 
-                          src={c.foto_url} 
-                          alt={c.nome} 
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        c.nome?.charAt(0)
-                      )}
-                   </div>
-                   <div className="min-w-0 flex-1 lg:flex-none">
-                      <Link href={`/clientes/${c.id}`} className="text-xs lg:text-[13px] font-black text-white hover:text-brand-primary block uppercase tracking-tight truncate transition-colors">
-                        {c.nome}
-                      </Link>
-                      <select 
-                        value={c.plano || ""}
-                        onChange={(e) => updateMutation.mutate({ id: c.id, data: { plano: e.target.value } })}
-                        className="bg-transparent border-none text-[8px] lg:text-[9px] font-black text-text-muted hover:text-white uppercase tracking-widest p-0 mt-0.5 outline-none cursor-pointer appearance-none"
+          <div className="bg-system-bg rounded-[20px] border-0">
+            <div className="overflow-x-auto lg:overflow-visible">
+              <table className="w-full border-collapse border-spacing-0 min-w-[780px]">
+                <thead>
+                  <tr className="bg-table-header h-[38px]">
+                    <th scope="col" className="bg-table-header px-4 text-left text-[12px] font-black text-label-secondary min-w-[200px] rounded-tl-[20px]">
+                      Assinante
+                    </th>
+                    <th scope="col" className="bg-table-header px-3 text-left text-[12px] font-black text-label-secondary w-[156px]">
+                      Plano
+                    </th>
+                    <th scope="col" className="bg-table-header px-3 text-left text-[12px] font-black text-label-secondary min-w-[180px]">
+                      Observações
+                    </th>
+                    <th scope="col" className="bg-table-header px-3 text-left text-[12px] font-black text-label-secondary w-[164px]">
+                      Uso
+                    </th>
+                    <th scope="col" className="bg-table-header px-3 text-right text-[12px] font-black text-label-secondary w-[116px]">
+                      Valor
+                    </th>
+                    <th scope="col" className="bg-table-header px-4 text-right text-[12px] font-black text-label-secondary w-[68px] rounded-tr-[20px]">
+                      Ação
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPlans.map((c, idx) => {
+                    const used = usageByClient[c.id] ?? 0;
+                    const limit = c.limite_cortes || 0;
+                    const isAtLimit = used >= (limit || Infinity);
+                    const percentage =
+                      limit > 0 ? Math.min(Math.round((used / limit) * 100), 100) : 0;
+                    const isPaused = c.plano === "Pausado";
+                    const isLastRow = idx === filteredPlans.length - 1;
+
+                    return (
+                      <tr
+                        key={c.id}
+                        className="h-[48px] bg-table-body"
                       >
-                         <option value="Mensal" className="bg-surface-section">Plano Mensal</option>
-                         <option value="Semestral" className="bg-surface-section">Plano Semestral</option>
-                         <option value="Anual" className="bg-surface-section">Plano Anual</option>
-                         <option value="Pausado" className="bg-surface-section">Pausado</option>
-                      </select>
-                   </div>
-                   {/* Mobile Actions - Removed as requested */}
-                </div>
+                        <td className={cn("excel-cell", isLastRow && "rounded-bl-[20px]")}>
+                          <Link
+                            href={`/clientes/${c.id}`}
+                            className={cn(
+                              "flex items-center px-4 h-[48px] text-[14px] leading-5 font-bold hover:opacity-80 truncate transition-opacity uppercase min-w-0",
+                              isPaused ? "text-label-tertiary" : "text-label"
+                            )}
+                          >
+                            <span className="truncate">{c.nome}</span>
+                          </Link>
+                        </td>
 
-                {/* Grid for parameters on mobile - Otimizado para aparecer apenas Uso */}
-                <div className="flex flex-col lg:flex-row items-center gap-4 lg:gap-8 w-full flex-1">
-                  {/* Usage */}
-                  <div className="flex flex-col gap-1 w-full lg:w-48 shrink-0">
-                    <div className="flex justify-between items-center text-[9px] lg:text-[10px] font-black uppercase">
-                        <div className="flex items-center gap-1">
-                            <span className={cn("text-white", (usageByClient[c.id] ?? 0) >= (c.limite_cortes || Infinity) && "text-rose-400")}>{usageByClient[c.id] ?? 0}</span>
-                           <span className="text-text-muted opacity-30">/</span>
-                           <InlineInput
-                            type="number"
-                            value={c.limite_cortes || 0}
-                            onSave={(v) => updateMutation.mutate({ id: c.id, data: { limite_cortes: parseInt(v) } })}
-                            className="text-text-muted p-0 w-6 lg:w-8 h-auto"
-                           />
-                        </div>
-                         <span className={cn("text-[8px] lg:text-[9px] font-bold", (usageByClient[c.id] ?? 0) >= (c.limite_cortes || Infinity) ? "text-rose-400" : "text-text-muted/40")}>{c.limite_cortes > 0 ? Math.min(Math.round(((usageByClient[c.id] ?? 0) / c.limite_cortes) * 100), 100) : 0}%</span>
-                    </div>
-                    <div className="h-1 bg-white/5 rounded-full overflow-hidden">
-                        <div className={cn("h-full transition-all duration-700", (usageByClient[c.id] ?? 0) >= (c.limite_cortes || Infinity) ? "bg-rose-500/60" : "bg-brand-primary/40")} style={{ width: `${c.limite_cortes > 0 ? Math.min(Math.round(((usageByClient[c.id] ?? 0) / c.limite_cortes) * 100), 100) : 0}%` }} />
-                    </div>
-                  </div>
+                        <td className="excel-cell">
+                          <PremiumSelector
+                            value={c.plano || ""}
+                            options={[
+                              ...PLAN_TYPES.map((p) => ({
+                                value: p,
+                                label: `Plano ${p.toLowerCase()}`,
+                              })),
+                              { value: "Pausado", label: "Pausado" },
+                            ]}
+                            onSelect={(val) =>
+                              updateMutation.mutate({ id: c.id, data: { plano: val } })
+                            }
+                            flat
+                            ariaLabel={`Modalidade do plano de ${c.nome}`}
+                            className={cn("uppercase font-bold", isPaused ? "text-status-warning" : "text-label")}
+                          />
+                        </td>
 
+                        <td className="excel-cell max-w-[260px]">
+                          <InlineInput
+                            flat
+                            value={c.observacoes_plano || ""}
+                            placeholder="---"
+                            onSave={(v) =>
+                              updateMutation.mutate({
+                                id: c.id,
+                                data: { observacoes_plano: v },
+                              })
+                            }
+                            className={cn(
+                              "text-[13px] italic hover:text-label normal-case placeholder:normal-case",
+                              isPaused ? "text-label-tertiary" : "text-label-secondary"
+                            )}
+                          />
+                        </td>
 
+                        <td className="excel-cell">
+                          <div className="px-3 py-1 flex flex-col gap-1 w-[144px]">
+                            <div className="flex items-center justify-between gap-2 text-[12px] leading-4 tabular-nums">
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className={cn(
+                                    "font-bold",
+                                    isAtLimit
+                                      ? "text-status-danger"
+                                      : isPaused
+                                        ? "text-label-tertiary"
+                                        : "text-label"
+                                  )}
+                                >
+                                  {used}
+                                </span>
+                                <span className="text-label-tertiary">/</span>
+                                <InlineInput
+                                  type="number"
+                                  value={limit}
+                                  onSave={(v) =>
+                                    updateMutation.mutate({
+                                      id: c.id,
+                                      data: { limite_cortes: parseInt(v, 10) || 0 },
+                                    })
+                                  }
+                                  className="text-label-secondary font-bold p-0 w-8 min-h-0 h-auto text-[12px] tabular-nums bg-transparent hover:bg-transparent border-0"
+                                />
+                              </div>
+                              <span className="text-label-tertiary font-bold">{percentage}%</span>
+                            </div>
+                            <div
+                              className="w-full h-[4px] rounded-full bg-surface-elevated overflow-hidden"
+                              role="progressbar"
+                              aria-label={`Uso do plano de ${c.nome}`}
+                              aria-valuenow={percentage}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                            >
+                              <div
+                                className={cn(
+                                  "h-full rounded-full transition-[width] duration-150 ease-out",
+                                  isAtLimit ? "bg-status-danger" : "bg-tint"
+                                )}
+                                style={{ width: `${percentage}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
 
-                  {/* Valor - Desktop Only */}
-                  <div className="hidden lg:flex flex-col w-full lg:w-28 shrink-0">
-                    <p className="text-[7px] lg:text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5 lg:mb-1.5">Mensalidade</p>
-                    <div className="flex items-center gap-1 font-black text-white text-[11px] lg:text-[12px]">
-                        <InlineInput
-                          type="number"
-                          prefix="R$"
-                          value={c.valor_plano?.toFixed(2)}
-                          onSave={(v) => updateMutation.mutate({ id: c.id, data: { valor_plano: parseFloat(v) } })}
-                          className="p-0 h-auto font-black"
-                        />
-                    </div>
-                  </div>
-                </div>
+                        <td className="excel-cell text-right">
+                          <div className="flex items-center justify-end h-full tabular-nums">
+                            <InlineInput
+                              flat
+                              allowMath
+                              type="number"
+                              prefix="R$"
+                              value={Number(c.valor_plano ?? 0).toFixed(2)}
+                              onSave={(v) =>
+                                updateMutation.mutate({
+                                  id: c.id,
+                                  data: {
+                                    valor_plano:
+                                      parseFloat(String(v).replace(",", ".")) || 0,
+                                  },
+                                })
+                              }
+                              className={cn(
+                                "justify-end text-right text-[14px] font-bold tabular-nums",
+                                isPaused ? "text-label-tertiary" : "text-label"
+                              )}
+                            />
+                          </div>
+                        </td>
 
-                {/* OBS - Desktop */}
-                <div className="flex-1 min-w-0 w-full hidden lg:block">
-                  <InlineInput
-                    value={c.observacoes_plano || "Add observação..."}
-                    onSave={(v) => updateMutation.mutate({ id: c.id, data: { observacoes_plano: v } })}
-                    className="text-[10px] text-text-muted italic p-0 hover:text-white truncate"
-                  />
-                </div>
-
-                {/* Ações - Desktop */}
-                <div className="hidden lg:flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition-all">
-                   <button onClick={() => handleToggleStatus(c)} className="p-3 rounded-2xl bg-white/5 text-text-muted hover:text-white transition-all border-none" title={c.plano === "Pausado" ? "Ativar" : "Pausar"}>
-                     {c.plano === "Pausado" ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
-                   </button>
-                </div>
-              </div>
-            );
-          })
+                        <td className={cn("px-4 py-1 text-right", isLastRow && "rounded-br-[20px]")}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(c)}
+                            aria-label={
+                              isPaused
+                                ? `Ativar assinatura de ${c.nome}`
+                                : `Pausar assinatura de ${c.nome}`
+                            }
+                            title={isPaused ? "Ativar plano" : "Pausar plano"}
+                            className={cn(
+                              "w-8 h-8 rounded-full inline-flex items-center justify-center border-0 transition-all duration-150 active:scale-[0.97] shrink-0 cursor-pointer",
+                              isPaused
+                                ? "bg-tint text-on-tint hover:opacity-90"
+                                : "bg-surface-elevated text-label hover:opacity-85"
+                            )}
+                          >
+                            {isPaused ? (
+                              <Play size={14} fill="currentColor" aria-hidden="true" />
+                            ) : (
+                              <Pause size={14} fill="currentColor" aria-hidden="true" />
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
-      </div>
+      </section>
 
-      {/* New Subscriber Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Novo Assinante VIP"
+        title="Novo assinante"
       >
-         <form onSubmit={(e) => {
-          e.preventDefault();
-          const formData = new FormData(e.currentTarget);
-          const data: any = {
-            nome: String(formData.get("nome")),
-            plano: String(formData.get("plano")),
-            plano_pagamento: new Date().toISOString().split("T")[0],
-            limite_cortes: parseInt(String(formData.get("limite_cortes"))) || 99,
-            valor_plano: parseFloat(String(formData.get("valor_plano"))) || 0,
-          };
-          saveMutation.mutate(data);
-        }} className="flex flex-col gap-3 py-2 w-full">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const formData = new FormData(e.currentTarget);
+            const data: any = {
+              nome: String(formData.get("nome")),
+              plano: String(formData.get("plano")),
+              plano_pagamento: new Date().toISOString().split("T")[0],
+              limite_cortes: parseInt(String(formData.get("limite_cortes"))) || 99,
+              valor_plano: parseFloat(String(formData.get("valor_plano"))) || 0,
+            };
+            saveMutation.mutate(data);
+          }}
+          className="flex flex-col gap-3.5 py-1 w-full"
+        >
           <div className="figma-form-group">
-            <label className="figma-form-label">Cliente</label>
+            <label htmlFor="plan-client" className="figma-form-label">
+              Cliente
+            </label>
             <AutocompleteInput
               value={editingPlan?.nome || ""}
-              onChange={(v) => setEditingPlan((prev: any) => ({ ...prev, nome: v }))}
-              suggestions={clients.map(c => ({ id: c.nome, label: c.nome, value: c }))}
-              onSelect={(v) => setEditingPlan((prev: any) => ({ ...prev, nome: v.label }))}
-              placeholder="BUSCAR OU DIGITAR NOME..."
-              inputClassName="figma-form-input font-bold uppercase"
+              onChange={(v) =>
+                setEditingPlan((prev: any) => ({ ...prev, nome: v }))
+              }
+              suggestions={clients.map((c) => ({
+                id: c.nome,
+                label: c.nome,
+                value: c,
+              }))}
+              onSelect={(v) =>
+                setEditingPlan((prev: any) => ({ ...prev, nome: v.label }))
+              }
+              placeholder="Buscar ou digitar nome..."
+              inputClassName="figma-form-input"
             />
-            <input type="hidden" name="nome" value={editingPlan?.nome || ""} />
+            <input
+              id="plan-client"
+              type="hidden"
+              name="nome"
+              value={editingPlan?.nome || ""}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="figma-form-group">
-              <label className="figma-form-label">Modalidade</label>
-              <select name="plano" className="figma-form-input font-bold uppercase appearance-none">
-                <option value="Mensal" className="bg-[#18181B] px-4">Plano Mensal</option>
-                <option value="Semestral" className="bg-[#18181B] px-4">Plano Semestral</option>
-                <option value="Anual" className="bg-[#18181B] px-4">Plano Anual</option>
-              </select>
+              <span className="figma-form-label">Modalidade</span>
+              <PremiumSelector
+                name="plano"
+                value={modalPlan}
+                onSelect={setModalPlan}
+                options={PLAN_TYPES.map((p) => ({
+                  value: p,
+                  label: `Plano ${p.toLowerCase()}`,
+                }))}
+                fullWidth
+                ariaLabel="Tipo de plano"
+              />
             </div>
             <div className="figma-form-group">
-              <label className="figma-form-label">Cortes no Ciclo</label>
-              <input type="number" name="limite_cortes" defaultValue={99} className="figma-form-input font-bold" />
+              <label htmlFor="plan-limit" className="figma-form-label">
+                Cortes no ciclo
+              </label>
+              <input
+                id="plan-limit"
+                type="number"
+                name="limite_cortes"
+                defaultValue={99}
+                className="figma-form-input tabular-nums"
+              />
             </div>
           </div>
 
           <div className="figma-form-group">
-            <label className="figma-form-label">Valor do Plano (R$)</label>
-            <input type="number" step="0.01" name="valor_plano" placeholder="0,00" required className="figma-form-input font-bold" />
+            <label htmlFor="plan-value" className="figma-form-label">
+              Valor do plano (R$)
+            </label>
+            <input
+              id="plan-value"
+              type="number"
+              step="0.01"
+              name="valor_plano"
+              placeholder="0,00"
+              required
+              className="figma-form-input tabular-nums"
+            />
           </div>
 
-          <button type="submit" disabled={saveMutation.isPending} className="figma-form-button-save border-none">
+          <button
+            type="submit"
+            disabled={saveMutation.isPending}
+            className="figma-form-button-save"
+          >
             {saveMutation.isPending ? "Processando..." : "Salvar"}
           </button>
         </form>

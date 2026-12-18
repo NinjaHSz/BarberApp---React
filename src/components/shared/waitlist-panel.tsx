@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { motion, useDragControls } from "framer-motion";
-import { GripHorizontal, ChevronDown, ChevronUp, Plus, Trash2, Calendar, List } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { motion, useDragControls, useReducedMotion } from "framer-motion";
+import { ChevronDown, ChevronUp, Plus, Trash2, Calendar, List } from "lucide-react";
 import { AutocompleteInput, type Suggestion } from "./autocomplete-input";
 import { useWaitlist, useSupabase } from "@/hooks/use-data";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,22 +19,21 @@ export function WaitlistPanel({
   onAddAppointment,
 }: WaitlistPanelProps) {
   const [isMinimized, setIsMinimized] = useState(true);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
   const [clientInput, setClientInput] = useState("");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const supabase = useSupabase();
   const queryClient = useQueryClient();
   const dragControls = useDragControls();
+  const shouldReduceMotion = useReducedMotion();
 
-  // Fetch items from Supabase
   const { data: items = [], isLoading } = useWaitlist(dateStr);
 
-  // Add mutation
   const addMutation = useMutation({
     mutationFn: async () => {
       if (!clientInput.trim()) return;
@@ -57,7 +56,6 @@ export function WaitlistPanel({
     },
   });
 
-  // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -85,16 +83,23 @@ export function WaitlistPanel({
 
   return (
     <div className="fixed bottom-24 md:bottom-4 right-2 md:right-4 z-[999] pointer-events-none flex flex-col items-end">
-      {/* Mobile Circle Toggle Button */}
+      {/* Mobile Toggle Button */}
       {isMinimized && (
         <motion.button
-          layout
-          onClick={() => setIsMinimized(false)}
-          className="md:hidden pointer-events-auto w-12 h-12 rounded-full bg-surface-section/95 backdrop-blur-2xl shadow-[0_15px_30px_rgba(0,0,0,0.6)] flex items-center justify-center border-none cursor-pointer relative hover:scale-105 active:scale-95 transition-all text-white"
+          type="button"
+          layout={!shouldReduceMotion}
+          transition={shouldReduceMotion ? { duration: 0 } : undefined}
+          onClick={() => {
+            setIsMinimized(false);
+            setIsCollapsed(false);
+          }}
+          aria-label="Abrir lista de espera"
+          aria-expanded={false}
+          className="md:hidden pointer-events-auto w-12 h-12 liquid-glass rounded-full border-0 hover:bg-surface-elevated flex items-center justify-center cursor-pointer relative active:scale-[0.97] transition-[background-color,transform] duration-150 ease-out text-label"
         >
-          <List size={20} />
+          <List size={20} strokeWidth={1.75} />
           {!isLoading && items.length > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-brand-primary text-surface-page font-black text-[10px] flex items-center justify-center shadow-md animate-in zoom-in duration-300">
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-tint text-on-tint font-semibold text-[11px] tabular-nums flex items-center justify-center shadow-sm">
               {items.length}
             </span>
           )}
@@ -104,24 +109,25 @@ export function WaitlistPanel({
       {/* Main Panel */}
       {(!isMinimized || (typeof window !== "undefined" && window.innerWidth >= 768)) && (
         <motion.div
-          layout
+          layout={!shouldReduceMotion}
+          transition={shouldReduceMotion ? { duration: 0 } : undefined}
           drag
           dragListener={false}
           dragControls={dragControls}
           dragMomentum={false}
           className={`${
             isMinimized ? "flex md:flex" : "flex"
-          } pointer-events-auto bg-surface-section/95 backdrop-blur-2xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.7)] flex-col w-[260px] max-w-[90vw] overflow-hidden`}
+          } pointer-events-auto liquid-glass rounded-[20px] border-0 flex-col w-[288px] max-w-[92vw] overflow-hidden`}
         >
           {/* Top Grab Handle */}
-          <div 
+          <div
             onPointerDown={(e) => dragControls.start(e)}
-            className="w-full pt-2 pb-1 cursor-grab active:cursor-grabbing flex justify-center shrink-0 hover:bg-white/[0.01] transition-colors"
+            className="w-full pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing flex justify-center shrink-0 hover:bg-surface-subtle transition-colors duration-150 ease-out"
           >
-            <div className="w-10 h-1 bg-white/10 rounded-full" />
+            <div className="w-9 h-1 bg-surface-elevated rounded-full" />
           </div>
 
-          {/* Form Header (Input + Plus + Collapse Button) */}
+          {/* Form Header */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -137,76 +143,89 @@ export function WaitlistPanel({
                 suggestions={clientSuggestions}
                 placeholder="Aguardando..."
                 className="z-[1050]"
-                inputClassName="w-full bg-surface-page/50 border-none rounded-xl px-2.5 py-1.5 text-[11px] text-text-primary focus:ring-1 focus:ring-brand-primary placeholder:text-text-muted/60"
+                inputClassName="w-full min-h-[36px] bg-surface-subtle hover:bg-surface-elevated focus:bg-surface-elevated border-0 rounded-xl px-3 text-[13px] text-label placeholder:text-label-tertiary transition-colors duration-150 ease-out"
               />
             </div>
-            
+
             <button
               type="submit"
               disabled={!clientInput.trim() || addMutation.isPending}
-              className="w-7 h-7 bg-brand-primary disabled:opacity-40 text-surface-page rounded-xl flex items-center justify-center hover:scale-[1.05] active:scale-95 transition-all border-none cursor-pointer shrink-0"
+              aria-label="Adicionar à lista de espera"
               title="Adicionar à espera"
+              className="w-9 h-9 bg-tint hover:bg-brand-hover disabled:opacity-40 disabled:cursor-not-allowed text-on-tint border-0 rounded-xl flex items-center justify-center active:scale-[0.97] transition-[background-color,opacity,transform] duration-150 ease-out cursor-pointer shrink-0"
             >
-              <Plus size={12} strokeWidth={3} />
+              <Plus size={16} strokeWidth={1.75} />
             </button>
 
             {/* Collapse toggle (Desktop only) */}
             <button
               type="button"
               onClick={() => setIsCollapsed(!isCollapsed)}
-              className="hidden md:flex w-7 h-7 rounded-xl hover:bg-white/5 text-text-muted hover:text-white items-center justify-center transition-all border-none cursor-pointer shrink-0"
-              title={isCollapsed ? "Expandir lista" : "Colapsar lista"}
+              aria-label={isCollapsed ? "Expandir lista de espera" : "Recolher lista de espera"}
+              aria-expanded={!isCollapsed}
+              title={isCollapsed ? "Expandir lista" : "Recolher lista"}
+              className="hidden md:flex w-9 h-9 rounded-xl bg-surface-subtle border-0 hover:bg-surface-elevated text-label-secondary hover:text-label items-center justify-center active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-out cursor-pointer shrink-0"
             >
-              {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              {isCollapsed ? (
+                <ChevronDown size={16} strokeWidth={1.75} />
+              ) : (
+                <ChevronUp size={16} strokeWidth={1.75} />
+              )}
             </button>
 
-            {/* Close button (Mobile only) */}
+            {/* Minimize button (Mobile only) */}
             <button
               type="button"
               onClick={() => setIsMinimized(true)}
-              className="md:hidden w-7 h-7 rounded-xl hover:bg-white/5 text-text-muted hover:text-white flex items-center justify-center transition-all border-none cursor-pointer shrink-0"
+              aria-label="Minimizar lista de espera"
+              title="Minimizar"
+              className="md:hidden flex w-9 h-9 rounded-xl bg-surface-subtle border-0 hover:bg-surface-elevated text-label-secondary hover:text-label items-center justify-center active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-out cursor-pointer shrink-0"
             >
-              <ChevronDown size={14} />
+              <ChevronDown size={16} strokeWidth={1.75} />
             </button>
           </form>
 
           {/* List Section */}
           {!isCollapsed && (
-            <div className="px-3 pb-3 pt-1 flex flex-col gap-1.5 shrink-0">
+            <div className="px-3 pb-3 pt-0.5 flex flex-col gap-1.5 shrink-0">
               {isLoading ? (
-                <div className="py-2 text-center text-[9px] font-black uppercase tracking-widest text-text-muted/40 italic animate-pulse">
+                <div className="py-3 text-center text-xs font-medium text-label-tertiary motion-safe:animate-pulse">
                   Carregando fila...
                 </div>
               ) : items.length === 0 ? (
-                <div className="py-2 text-center text-[9px] font-black uppercase tracking-widest text-text-muted/40 italic">
+                <div className="py-3 text-center text-xs font-medium text-label-tertiary">
                   Fila vazia
                 </div>
               ) : (
-                <div className="flex flex-col gap-1 max-h-[180px] overflow-y-auto custom-scroll pr-0.5">
+                <div className="flex flex-col gap-1 max-h-[200px] overflow-y-auto custom-scroll pr-0.5">
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between p-1.5 bg-white/[0.02] rounded-lg hover:bg-white/[0.04] transition-colors gap-2"
+                      className="flex items-center justify-between pl-2.5 pr-1 py-1 bg-surface-row border-0 rounded-xl hover:bg-surface-subtle transition-colors duration-150 ease-out gap-2"
                     >
-                      <span className="text-[10px] font-black text-white uppercase truncate flex-1 leading-none">
+                      <span className="text-[13px] font-medium text-label truncate flex-1">
                         {item.cliente_nome}
                       </span>
 
                       <div className="flex items-center gap-1 shrink-0">
                         <button
+                          type="button"
                           onClick={() => onAddAppointment(item.cliente_nome)}
-                          className="p-1 rounded-md bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary hover:text-white transition-all border-none cursor-pointer"
+                          aria-label={`Agendar ${item.cliente_nome}`}
                           title="Agendar cliente"
+                          className="w-9 h-9 rounded-lg bg-surface-elevated border-0 hover:bg-tint hover:text-on-tint text-label flex items-center justify-center active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-out cursor-pointer"
                         >
-                          <Calendar size={10} />
+                          <Calendar size={14} strokeWidth={1.75} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(item.id)}
                           disabled={deleteMutation.isPending}
-                          className="p-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 hover:text-rose-400 transition-all border-none cursor-pointer"
+                          aria-label={`Remover ${item.cliente_nome} da espera`}
                           title="Remover"
+                          className="w-9 h-9 rounded-lg border-0 bg-transparent hover:bg-surface-elevated text-label-tertiary hover:text-label disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-out cursor-pointer"
                         >
-                          <Trash2 size={10} />
+                          <Trash2 size={14} strokeWidth={1.75} />
                         </button>
                       </div>
                     </div>

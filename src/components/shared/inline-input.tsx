@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn, evaluateMathExpression } from "@/lib/utils";
 import React, { useState, useRef, useEffect, memo } from "react";
 
 interface InlineInputProps {
@@ -10,6 +10,8 @@ interface InlineInputProps {
   type?: "text" | "number" | "time" | "date";
   placeholder?: string;
   prefix?: string;
+  flat?: boolean;
+  allowMath?: boolean;
 }
 
 export const InlineInput = memo(function InlineInputComponent({
@@ -19,9 +21,13 @@ export const InlineInput = memo(function InlineInputComponent({
   type = "text",
   placeholder,
   prefix,
+  flat = false,
+  allowMath = false,
 }: InlineInputProps) {
   const [isEditing, setIsEditing] = useState(false);
-  const [internalValue, setInternalValue] = useState(String(value !== undefined && value !== null ? value : ""));
+  const [internalValue, setInternalValue] = useState(
+    String(value !== undefined && value !== null ? value : "")
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -30,7 +36,31 @@ export const InlineInput = memo(function InlineInputComponent({
 
   const handleBlur = () => {
     setIsEditing(false);
-    if (String(internalValue) !== String(value !== undefined && value !== null ? value : "")) {
+    const currentString = String(value !== undefined && value !== null ? value : "");
+
+    if (allowMath) {
+      if (internalValue.trim() === "") {
+        if (currentString !== "") {
+          onSave("");
+        }
+        return;
+      }
+
+      const evaluated = evaluateMathExpression(internalValue);
+      if (evaluated === null) {
+        setInternalValue(currentString);
+        return;
+      }
+
+      const formatted = String(evaluated);
+      setInternalValue(formatted);
+      if (formatted !== currentString) {
+        onSave(formatted);
+      }
+      return;
+    }
+
+    if (String(internalValue) !== currentString) {
       onSave(internalValue);
     }
   };
@@ -46,34 +76,50 @@ export const InlineInput = memo(function InlineInputComponent({
   };
 
   const hasValue = value !== undefined && value !== null && value !== "";
+  const isTabular = type === "number" || type === "time" || type === "date" || allowMath;
 
   if (!isEditing && type !== "time" && type !== "date") {
     return (
-      <div
+      <button
+        type="button"
         onClick={() => setIsEditing(true)}
         className={cn(
-          "cursor-text whitespace-nowrap overflow-hidden text-ellipsis rounded px-1 -mx-1 hover:bg-white/5 transition-all min-h-[1.5em] flex items-center w-full h-full",
+          "cursor-text text-left whitespace-nowrap overflow-hidden text-ellipsis border-0 flex items-center w-full h-full",
+          flat
+            ? "rounded-none mx-0 px-3 min-h-[44px] bg-transparent hover:bg-transparent"
+            : "rounded-lg px-1.5 -mx-1.5 hover:bg-surface-subtle transition-colors duration-150 ease-out min-h-[36px]",
+          isTabular && "tabular-nums",
           className
         )}
       >
-        {prefix && <span className="mr-0.5 opacity-60 text-[0.8em]">{prefix}</span>}
-        {hasValue ? value : <span className="text-text-muted opacity-50">{placeholder}</span>}
-      </div>
+        {prefix && (
+          <span className="mr-1 text-label-tertiary text-[0.85em] shrink-0">{prefix}</span>
+        )}
+        <span className="truncate">
+          {hasValue ? value : <span className="text-label-tertiary">{placeholder}</span>}
+        </span>
+      </button>
     );
   }
 
   return (
     <input
       ref={inputRef}
-      type={type}
-      autoFocus
+      type={allowMath ? "text" : type}
+      inputMode={allowMath ? "decimal" : undefined}
+      autoFocus={isEditing}
       value={internalValue}
       onChange={(e) => setInternalValue(e.target.value)}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       onFocus={(e) => e.target.select()}
+      placeholder={placeholder}
       className={cn(
-        "bg-surface-page/50 outline-none w-full border border-white/10 focus:border-brand-primary/40 focus:ring-1 focus:ring-brand-primary/40 rounded px-1.5 py-0.5 text-inherit font-inherit",
+        "w-full border-0 text-inherit font-inherit text-label placeholder:text-label-tertiary",
+        flat
+          ? "h-full min-h-[44px] rounded-none mx-0 px-3 bg-transparent focus:bg-transparent"
+          : "bg-transparent hover:bg-surface-subtle focus:bg-surface-subtle min-h-[36px] rounded-lg px-2 py-1 transition-colors duration-150 ease-out",
+        isTabular && "tabular-nums",
         className
       )}
     />

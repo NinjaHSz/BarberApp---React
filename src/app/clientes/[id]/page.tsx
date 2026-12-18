@@ -2,8 +2,8 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useClients, useSupabase, useAppointments, useProcedures } from "@/hooks/use-data";
-import { ChevronLeft, Crown, Wand2, Trash2, Calendar, TrendingUp, History, Info, RotateCcw, Plus, Clock, CreditCard, Edit3, CalendarPlus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ChevronLeft, Crown, Wand2, Trash2, Calendar, History, Clock, CalendarPlus } from "lucide-react";
+import { cn, PLAN_TYPES } from "@/lib/utils";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -14,9 +14,48 @@ import { InlineInput } from "@/components/shared/inline-input";
 import { InlineAutocomplete } from "@/components/shared/inline-autocomplete";
 import { PaymentSelector } from "@/components/shared/payment-selector";
 import { PremiumSelector } from "@/components/shared/premium-selector";
+import { TimeSelector } from "@/components/shared/time-selector";
 import { Modal } from "@/components/shared/modal";
 import { DayPicker } from "react-day-picker";
-import { syncAvatar } from "@/lib/avatar-sync";
+
+function ClientProfileSkeleton() {
+  return (
+    <div className="w-full px-4 sm:px-6 pt-4 md:pt-5 pb-6 space-y-4 animate-pulse">
+      <div className="bg-surface rounded-[16px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-2 flex-1">
+          <div className="h-6 w-44 rounded-[8px] bg-surface-subtle" />
+          <div className="h-3.5 w-40 rounded-[6px] bg-surface-subtle" />
+          <div className="h-3.5 w-56 rounded-[6px] bg-surface-subtle" />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="h-8 w-24 rounded-full bg-surface-subtle" />
+          <div className="h-8 w-20 rounded-full bg-surface-subtle" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-[88px] rounded-[16px] bg-surface p-3.5 md:p-4 flex flex-col justify-between"
+          >
+            <div className="h-3.5 w-24 rounded-[6px] bg-surface-subtle" />
+            <div className="h-6 w-28 rounded-[8px] bg-surface-subtle" />
+          </div>
+        ))}
+      </div>
+
+      <div className="h-[144px] rounded-[16px] bg-surface p-4" />
+
+      <div className="bg-surface rounded-[16px] p-4 space-y-2.5">
+        <div className="h-4 w-44 rounded-[6px] bg-surface-subtle" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-[52px] rounded-[12px] bg-surface-row" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function ClientProfilePage() {
   const { id } = useParams();
@@ -25,7 +64,7 @@ export default function ClientProfilePage() {
   const queryClient = useQueryClient();
   const supabase = useSupabase();
   const { data: clients = [], isLoading: loadingClients } = useClients();
-  const { data: appointments = [], isLoading: loadingAppointments } = useAppointments();
+  const { data: appointments = [] } = useAppointments();
   const { data: procedures = [] } = useProcedures();
 
   const client = useMemo(() => clients.find(c => String(c.id) === id), [clients, id]);
@@ -46,19 +85,13 @@ export default function ClientProfilePage() {
       try {
         const parsed = typeof client.preset === "string" ? JSON.parse(client.preset) : client.preset;
         setLocalPreset(parsed || {});
-      } catch (e) {
+      } catch {
         setLocalPreset(client.preset || {});
       }
     } else {
       setLocalPreset({});
     }
   }, [client?.id]);
-
-  useEffect(() => {
-    if (client && client.telefone && !client.foto_url) {
-      syncAvatar(client.id, client.telefone).catch(console.error);
-    }
-  }, [client?.id, client?.telefone, client?.foto_url]);
 
   // States for automatic batch plan scheduling
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
@@ -69,7 +102,7 @@ export default function ClientProfilePage() {
   const [intervalDays, setIntervalDays] = useState<number>(7);
   const [batchCount, setBatchCount] = useState<number>(4);
   const [procedureNaming, setProcedureNaming] = useState<"preset" | "x-dia">("x-dia");
-  
+
   // Second default day states for batch scheduling
   const [hasSecondDay, setHasSecondDay] = useState(false);
   const [secondDayOfWeek, setSecondDayOfWeek] = useState("Terça-feira");
@@ -78,7 +111,7 @@ export default function ClientProfilePage() {
   // Multi-selection states for timeline appointments
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedApptIds, setSelectedApptIds] = useState<string[]>([]);
-  
+
   // Pending Name Migration State
   const [isNameModalOpen, setIsNameModalOpen] = useState(false);
   const [pendingName, setPendingName] = useState("");
@@ -111,17 +144,28 @@ export default function ClientProfilePage() {
     }
   };
 
+  const clientAppointments = useMemo(() => {
+    if (!client) return [];
+    return appointments
+      .filter(a => a.client?.toLowerCase() === client.nome?.toLowerCase())
+      .sort((a, b) => {
+        const dateA = new Date(`${a.date}T${a.time || "00:00"}`);
+        const dateB = new Date(`${b.date}T${b.time || "00:00"}`);
+        return dateB.getTime() - dateA.getTime();
+      });
+  }, [appointments, client]);
+
   const handleSuggestPresets = () => {
     if (clientAppointments.length === 0) {
       triggerAlert("Preset", "Nenhum agendamento anterior encontrado para este cliente.");
       return;
     }
     const recentAppts = clientAppointments.slice(0, 10);
-    
+
     const paymentCounts: { [key: string]: number } = {};
     const timeCounts: { [key: string]: number } = {};
     const dayOfWeekCounts: { [key: string]: number } = {};
-    
+
     const weekdaysPT = [
       "Domingo",
       "Segunda-feira",
@@ -143,7 +187,7 @@ export default function ClientProfilePage() {
           const d = parseISO(appt.date);
           const dayName = weekdaysPT[d.getDay()];
           dayOfWeekCounts[dayName] = (dayOfWeekCounts[dayName] || 0) + 1;
-        } catch (e) {}
+        } catch {}
       }
     });
 
@@ -174,17 +218,6 @@ export default function ClientProfilePage() {
     setLocalPreset(newPreset);
     updateMutation.mutate({ preset: newPreset });
   };
-
-  const clientAppointments = useMemo(() => {
-    if (!client) return [];
-    return appointments
-      .filter(a => a.client?.toLowerCase() === client.nome?.toLowerCase())
-      .sort((a, b) => {
-        const dateA = new Date(`${a.date}T${a.time || "00:00"}`);
-        const dateB = new Date(`${b.date}T${b.time || "00:00"}`);
-        return dateB.getTime() - dateA.getTime();
-      });
-  }, [appointments, client]);
 
   const lastAppointmentId = useMemo(() => {
     const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -244,20 +277,20 @@ export default function ClientProfilePage() {
         procedureName: name
       };
     });
-  }, [generatedAppointments, procedureNaming, client, lastPlanDayNumber]);
+  }, [generatedAppointments, procedureNaming, client, lastPlanDayNumber, localPreset?.service]);
 
   const stats = useMemo(() => {
     const todayStr = format(new Date(), "yyyy-MM-dd");
-    
+
     // Filter only records that already happened (up to today)
     const history = clientAppointments.filter(a => a.date <= todayStr);
-    
+
     // Count UNIQUE DAYS for visits
     const uniqueDays = new Set(history.map(a => a.date)).size;
-    
+
     const totalSpent = history.reduce((acc, a) => acc + (a.value || 0), 0);
     const lastVisit = history[0]?.date ? parseISO(history[0].date) : null;
-    
+
     return {
       totalSpent,
       visitCount: uniqueDays,
@@ -274,12 +307,11 @@ export default function ClientProfilePage() {
     return { used, pct, over: used >= limit && limit > 0 };
   }, [dbUsage, client]);
 
-  const serviceSuggestions = useMemo(() => 
-    procedures.map(p => ({ 
-      id: String(p.id), label: p.nome, value: p.nome, 
-      subLabel: p.preco ? `R$ ${p.preco.toFixed(2)}` : undefined 
+  const serviceSuggestions = useMemo(() =>
+    procedures.map(p => ({
+      id: String(p.id), label: p.nome, value: p.nome,
+      subLabel: p.preco ? `R$ ${p.preco.toFixed(2)}` : undefined
     })), [procedures]);
-
 
   // Fetch real usage count from DB
   useEffect(() => {
@@ -308,7 +340,7 @@ export default function ClientProfilePage() {
       }
 
       const { data: usageData } = await query;
-      
+
       const filteredUsage = (usageData || []).filter(u => {
         const proc = (u.procedimento || "").toUpperCase().trim();
         if (proc === "RENOVAÇÃO 1º DIA") return true;
@@ -453,7 +485,7 @@ export default function ClientProfilePage() {
 
     const dates: string[] = [];
     const currentDate = new Date(startDate.getTime());
-    
+
     while (dates.length < count) {
       currentDate.setDate(currentDate.getDate() + 1);
       if (currentDate.getDay() === targetDay) {
@@ -502,11 +534,11 @@ export default function ClientProfilePage() {
         if (targetDay === undefined) return [];
         const datesList: string[] = [];
         const cur = new Date(start + "T12:00:00");
-        
+
         if (cur.getDay() === targetDay) {
           datesList.push(format(cur, "yyyy-MM-dd"));
         }
-        
+
         while (datesList.length < count) {
           cur.setDate(cur.getDate() + 1);
           if (cur.getDay() === targetDay) {
@@ -551,15 +583,15 @@ export default function ClientProfilePage() {
     try {
       const first = new Date(generatedAppointments[0].date + "T12:00:00");
       const last = new Date(generatedAppointments[generatedAppointments.length - 1].date + "T12:00:00");
-      
+
       const diffTime = Math.abs(last.getTime() - first.getTime());
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-      
+
       const firstLabel = format(first, "dd/MM");
       const lastLabel = format(last, "dd/MM");
-      
+
       return `"${diffDays} dias" ${firstLabel} - ${lastLabel}`;
-    } catch (err) {
+    } catch {
       return "";
     }
   };
@@ -610,122 +642,497 @@ export default function ClientProfilePage() {
   };
 
   if (loadingClients || !client) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-primary"></div>
-      </div>
-    );
+    return <ClientProfileSkeleton />;
   }
 
+  const isPlanActive = Boolean(client.plano && client.plano !== "Nenhum");
+  const isPlanPaused = client.plano === "Pausado";
+  const batchTargetCount = isPlanActive ? (client.limite_cortes || 4) : 4;
+
   return (
-    <div className="px-4 py-6 sm:px-8 space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-center gap-6">
-        <div className="w-24 h-24 rounded-[2rem] bg-surface-section flex items-center justify-center text-brand-primary text-4xl font-black shadow-2xl shrink-0 overflow-hidden">
-          {client.foto_url ? (
-            <img 
-              src={client.foto_url} 
-              alt={client.nome} 
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            client.nome?.charAt(0).toUpperCase()
-          )}
-        </div>
-        <div className="flex-1 text-center sm:text-left space-y-1">
-          <div className="flex flex-wrap justify-center sm:justify-start items-center gap-3">
-            <div className="min-w-[200px] sm:min-w-[300px]">
+    <div className="w-full px-4 sm:px-6 pt-4 md:pt-5 pb-6 space-y-4">
+      <main className="flex flex-col gap-4">
+        {/* Profile Header Card */}
+        <section
+          aria-label="Dados do cliente"
+          className="bg-surface rounded-[16px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-0"
+        >
+          <div className="flex items-start gap-3 flex-1 min-w-0">
+            <Link
+              href="/clientes"
+              aria-label="Voltar para clientes"
+              title="Voltar para clientes"
+              className="w-8 h-8 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label flex items-center justify-center shrink-0 transition-colors duration-150 mt-0.5"
+            >
+              <ChevronLeft size={16} strokeWidth={1.75} />
+            </Link>
+
+            <div className="flex flex-col gap-1 flex-1 min-w-0">
+              <div className="min-w-0 max-w-full">
+                <InlineInput
+                  value={client.nome}
+                  onSave={handleStartNameUpdate}
+                  className="text-[20px] leading-[26px] tracking-[-0.02em] font-semibold text-label uppercase bg-transparent p-0 rounded-[8px] hover:bg-surface-subtle transition-colors duration-150 h-auto min-h-[28px] w-full border-0"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-[12px] leading-4 font-medium text-label-secondary tabular-nums">
+                <div className="inline-flex items-center">
+                  <InlineInput
+                    value={client.telefone || ""}
+                    placeholder="Adicionar telefone..."
+                    onSave={(v) => updateMutation.mutate({ telefone: cleanPhone(v) })}
+                    className="p-0 text-[12px] text-label-secondary font-medium tabular-nums h-auto min-h-[22px] w-auto bg-transparent border-0"
+                  />
+                </div>
+                <span className="text-label-tertiary">·</span>
+                <span>
+                  {client.created_at
+                    ? `Desde ${new Date(client.created_at).getFullYear()}`
+                    : "Cadastro"}
+                </span>
+              </div>
+
               <InlineInput
-                value={client.nome}
-                onSave={handleStartNameUpdate}
-                className="text-3xl font-display font-black text-white bg-transparent p-0 uppercase tracking-tighter hover:text-brand-primary transition-colors h-auto w-full"
+                value={client.observacoes_cliente || ""}
+                placeholder="Adicionar observação do cliente..."
+                onSave={(v) => updateMutation.mutate({ observacoes_cliente: v })}
+                className="text-[13px] leading-5 italic text-label-secondary font-normal normal-case placeholder:normal-case p-0 hover:text-label transition-colors duration-150 h-auto min-h-[24px] w-full max-w-full bg-transparent border-0"
               />
             </div>
-            {client.plano !== "Nenhum" && (
-              <span className="px-2 py-0.5 bg-brand-primary/10 text-brand-primary text-[8px] font-black uppercase rounded border border-brand-primary/20">VIP</span>
-            )}
           </div>
-          <InlineInput
-            value={client.observacoes_cliente || "Adicionar nota..."}
-            onSave={(v) => updateMutation.mutate({ observacoes_cliente: v })}
-            className="text-xs text-text-muted font-medium italic p-0 hover:text-white transition-all h-auto w-full md:w-max block"
-          />
-          <div className="flex items-center gap-2 text-xs font-bold text-text-secondary justify-center sm:justify-start pt-1">
-            <span className="text-[9px] font-black text-text-muted uppercase tracking-wider">Telefone:</span>
-            <InlineInput
-              value={client.telefone || "Adicionar telefone..."}
-              onSave={(v) => updateMutation.mutate({ telefone: cleanPhone(v) })}
-              className="p-0 text-white font-bold h-auto w-auto inline-block focus:bg-white/5"
-            />
-          </div>
-          <div className="flex items-center gap-4 pt-4 justify-center sm:justify-start">
-            <Link href="/clientes" className="text-[9px] font-black text-text-muted hover:text-white uppercase tracking-widest flex items-center gap-2 group">
-              <ChevronLeft size={12} className="transition-transform group-hover:-translate-x-1" /> Voltar
-            </Link>
-            <span className="text-white/5">|</span>
-            <button onClick={() => setShowPreset(!showPreset)} className="text-[9px] font-black text-brand-primary hover:text-white uppercase tracking-widest flex items-center gap-2">
-              <Wand2 size={12} /> Preset Setup
+
+          <div className="flex items-center gap-2 shrink-0 pl-11 sm:pl-0">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-subtle text-[12px] font-semibold uppercase border-0",
+                isPlanPaused
+                  ? "text-status-warning"
+                  : isPlanActive
+                    ? "text-status-success"
+                    : "text-label-secondary"
+              )}
+            >
+              {isPlanActive && <Crown size={13} strokeWidth={1.75} />}
+              <span>{isPlanActive ? (isPlanPaused ? "Pausado" : client.plano) : "Avulso"}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setShowPreset(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label text-[12px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+            >
+              <Wand2 size={13} strokeWidth={1.75} />
+              <span>Preset</span>
             </button>
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: "Faturamento", value: `R$ ${stats.totalSpent.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, icon: TrendingUp },
-          { label: "Frequência", value: `${stats.visitCount} IDAS`, icon: History },
-          { label: "Ticket Médio", value: `R$ ${stats.ticketMedio.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, icon: Info },
-          { label: "Última Visita", value: stats.lastVisit ? format(stats.lastVisit, "dd/MM/yyyy") : "--", icon: Calendar },
-        ].map((kpi, i) => (
-          <div key={i} className="bg-surface-section/30 p-5 rounded-[1.5rem] border-none">
-            <div className="flex items-center gap-2 text-text-muted mb-1">
-              <kpi.icon size={10} />
-              <p className="text-[8px] font-black uppercase tracking-widest">{kpi.label}</p>
-            </div>
-            <h3 className="text-xl font-display font-black text-white tracking-tight">{kpi.value}</h3>
-          </div>
-        ))}
-      </div>
+        {/* 3 KPI Cards */}
+        <section aria-label="Métricas do cliente" className="grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch">
+          <article className="bg-surface rounded-[16px] p-3.5 md:p-4 flex flex-col justify-between gap-1.5 border-0">
+            <span className="text-[12px] leading-4 font-medium text-label-secondary">
+              Total gasto
+            </span>
+            <p className="text-[20px] leading-[26px] tracking-[-0.02em] font-semibold text-label tabular-nums">
+              R$ {stats.totalSpent.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </article>
 
-      {/* Preset Section */}
-      {(showPreset || client.preset) && (
-        <div className="bg-surface-section/30 p-5 rounded-2xl space-y-4 border border-brand-primary/5 animate-in slide-in-from-top-4 duration-300">
-          <div className="flex justify-between items-center px-1">
-            <div className="flex items-center gap-2">
-              <Wand2 size={12} className="text-brand-primary" />
-              <h3 className="text-[9px] font-black text-white uppercase tracking-widest">Preset — Inteligência de Atendimento</h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <button 
-                type="button"
-                onClick={handleSuggestPresets}
-                className="text-[8px] font-black text-brand-primary uppercase tracking-widest hover:bg-brand-primary/10 px-2 py-1 rounded-md transition-all"
-              >
-                Sugerir via Histórico
-              </button>
-              {client.preset && (
-                <button 
-                  type="button"
-                  onClick={() => setIsRemovePresetModalOpen(true)}
-                  className="text-[8px] font-black text-rose-500 uppercase tracking-widest hover:bg-rose-500/10 px-2 py-1 rounded-md transition-all"
+          <article className="bg-surface rounded-[16px] p-3.5 md:p-4 flex flex-col justify-between gap-1.5 border-0">
+            <span className="text-[12px] leading-4 font-medium text-label-secondary">
+              Total de atendimentos
+            </span>
+            <p className="text-[20px] leading-[26px] tracking-[-0.02em] font-semibold text-label tabular-nums">
+              {stats.visitCount}
+            </p>
+          </article>
+
+          <article className="bg-surface rounded-[16px] p-3.5 md:p-4 flex flex-col justify-between gap-1.5 border-0">
+            <span className="text-[12px] leading-4 font-medium text-label-secondary">
+              Última visita
+            </span>
+            <p className="text-[20px] leading-[26px] tracking-[-0.02em] font-semibold text-label tabular-nums">
+              {stats.lastVisit ? format(stats.lastVisit, "dd/MM/yyyy") : "—"}
+            </p>
+          </article>
+        </section>
+
+        {/* Plan Details Card */}
+        {isPlanActive && (
+          <section
+            aria-label="Detalhes do plano"
+            className="bg-surface rounded-[16px] p-4 flex flex-col gap-3.5 border-0"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-[15px] leading-5 tracking-[-0.01em] font-semibold text-label">
+                  Detalhes do plano
+                </h2>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-subtle text-[11px] font-medium uppercase border-0",
+                    isPlanPaused
+                      ? "text-status-warning"
+                      : isPlanActive
+                        ? "text-status-success"
+                        : "text-label-secondary"
+                  )}
                 >
-                  Limpar Preset
-                </button>
+                  <span
+                    className={cn(
+                      "w-1.5 h-1.5 rounded-full",
+                      isPlanPaused
+                        ? "bg-status-warning"
+                        : isPlanActive
+                          ? "bg-status-success"
+                          : "bg-label-tertiary"
+                    )}
+                  />
+                  {isPlanPaused ? "Pausado" : isPlanActive ? "Ativo" : "Avulso"}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 text-[15px] leading-5 font-semibold text-label tabular-nums">
+                <span>R$</span>
+                <InlineInput
+                  type="number"
+                  value={client.valor_plano?.toFixed(2) ?? "0.00"}
+                  onSave={(v) => updateMutation.mutate({ valor_plano: parseFloat(v) || 0 })}
+                  className="text-[15px] font-semibold text-label tabular-nums p-0 h-auto min-h-[24px] w-16 bg-transparent border-0"
+                />
+                <span className="text-[12px] font-medium text-label-secondary">/ mês</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] leading-4 font-medium text-label-secondary">
+                  Plano contratado
+                </span>
+                <PremiumSelector
+                  value={client.plano || "Nenhum"}
+                  onSelect={(val) => updateMutation.mutate({ plano: val })}
+                  options={["Nenhum", ...PLAN_TYPES, "Pausado"].map((p) => ({
+                    value: p,
+                    label:
+                      p === "Nenhum"
+                        ? "Sem plano (Avulso)"
+                        : p === "Pausado"
+                          ? "Pausado"
+                          : `Plano ${p.toLowerCase()}`,
+                  }))}
+                  fullWidth
+                  className="min-h-[36px] text-[13px] rounded-[12px] uppercase"
+                  ariaLabel="Plano contratado"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-[12px] leading-4">
+                  <span className="text-label-secondary font-medium">Créditos usados no mês</span>
+                  <div className="flex items-center gap-1 text-label tabular-nums font-medium">
+                    <span className={cn(planUsage.over ? "text-status-danger" : "text-label")}>
+                      {planUsage.used}
+                    </span>
+                    <span className="text-label-tertiary">/</span>
+                    <InlineInput
+                      type="number"
+                      value={client.limite_cortes || 0}
+                      onSave={(v) => updateMutation.mutate({ limite_cortes: parseInt(v) || 0 })}
+                      className="text-[12px] font-medium text-label tabular-nums p-0 w-9 bg-transparent h-auto min-h-[22px] border-0"
+                    />
+                  </div>
+                </div>
+                <div className="w-full h-[6px] rounded-full bg-surface-subtle overflow-hidden">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-[width] duration-150 ease-out",
+                      planUsage.over ? "bg-status-danger" : "bg-tint"
+                    )}
+                    style={{ width: `${planUsage.pct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <InlineInput
+                value={client.observacoes_plano || ""}
+                placeholder="Adicionar observação do plano..."
+                onSave={(v) => updateMutation.mutate({ observacoes_plano: v })}
+                className="text-[12px] leading-4 italic text-label-secondary normal-case placeholder:normal-case p-0 hover:text-label transition-colors duration-150 h-auto min-h-[24px] flex-1 bg-transparent border-0"
+              />
+            </div>
+          </section>
+        )}
+
+        {/* History Timeline Card */}
+        <section
+          aria-label="Histórico de atendimentos"
+          className="bg-surface rounded-[16px] p-4 flex flex-col gap-3 border-0"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[15px] leading-5 tracking-[-0.01em] font-semibold text-label">
+                Histórico de atendimentos
+              </h2>
+              <span className="text-[12px] font-medium text-label-tertiary tabular-nums">
+                {clientAppointments.length} {clientAppointments.length === 1 ? "registro" : "registros"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isSelectionMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const selectedAppts = clientAppointments
+                        .filter(a => selectedApptIds.includes(a.id))
+                        .map(a => ({ id: a.id }));
+                      if (selectedAppts.length > 0) {
+                        deleteMultipleAppointmentsMutation.mutate(selectedAppts);
+                      }
+                    }}
+                    disabled={selectedApptIds.length === 0 || deleteMultipleAppointmentsMutation.isPending}
+                    className="h-8 px-3.5 rounded-full bg-status-danger text-on-tint text-[12px] font-medium border-0 transition-all duration-150 hover:opacity-90 active:scale-[0.97] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed tabular-nums"
+                  >
+                    {deleteMultipleAppointmentsMutation.isPending
+                      ? "Excluindo..."
+                      : `Excluir selecionados (${selectedApptIds.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSelectionMode(false);
+                      setSelectedApptIds([]);
+                    }}
+                    className="h-8 px-3.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label text-[12px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </>
+              ) : (
+                clientAppointments.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsSelectionMode(true)}
+                    className="h-8 px-3.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label text-[12px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+                  >
+                    Selecionar vários
+                  </button>
+                )
               )}
             </div>
           </div>
-          
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+
+          <div className="flex flex-col gap-1.5">
+            {clientAppointments.length === 0 ? (
+              <div className="bg-surface-row rounded-[12px] py-8 px-4 text-center flex flex-col items-center gap-1.5 border-0">
+                <div className="w-8 h-8 rounded-[10px] bg-surface-subtle flex items-center justify-center text-label-tertiary mb-0.5">
+                  <History size={16} strokeWidth={1.75} />
+                </div>
+                <p className="text-[13px] font-medium text-label-secondary">
+                  Nenhum atendimento registrado
+                </p>
+                <p className="text-[12px] text-label-tertiary">
+                  Os agendamentos deste cliente aparecerão aqui.
+                </p>
+              </div>
+            ) : (
+              clientAppointments.map((appt) => {
+                const isLast = appt.id === lastAppointmentId;
+                const isSelected = selectedApptIds.includes(appt.id);
+                const parsedDate = parseISO(appt.date);
+                const handleCardClick = (e: React.MouseEvent) => {
+                  const target = e.target as HTMLElement;
+                  if (target.closest("input, button, select, [role='button'], .interactive")) {
+                    return;
+                  }
+                  if (isSelectionMode) {
+                    setSelectedApptIds(prev =>
+                      prev.includes(appt.id)
+                        ? prev.filter(itemId => itemId !== appt.id)
+                        : [...prev, appt.id]
+                    );
+                    return;
+                  }
+                  setSelectedDate(parsedDate);
+                  router.push("/agenda");
+                };
+
+                return (
+                  <div
+                    key={appt.id}
+                    onClick={handleCardClick}
+                    title={isLast ? "Último atendimento" : undefined}
+                    data-last-visit={isLast ? "true" : undefined}
+                    className={cn(
+                      "rounded-[14px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors duration-150 cursor-pointer border-0",
+                      isSelected
+                        ? "bg-[#38383f]"
+                        : isLast
+                          ? "bg-surface-elevated hover:bg-[#323238]"
+                          : "bg-surface-row hover:bg-surface-subtle"
+                    )}
+                  >
+                    <div className="flex items-center gap-4 min-w-0 flex-1 w-full">
+                      {isSelectionMode && (
+                        <div
+                          className="flex items-center justify-center shrink-0 interactive"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar atendimento de ${format(parsedDate, "dd/MM/yyyy")}`}
+                            checked={isSelected}
+                            onChange={() => {
+                              setSelectedApptIds(prev =>
+                                prev.includes(appt.id)
+                                  ? prev.filter(itemId => itemId !== appt.id)
+                                  : [...prev, appt.id]
+                              );
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      <div className="w-11 h-11 rounded-[12px] bg-surface flex flex-col items-center justify-center shrink-0 tabular-nums leading-none">
+                        <span className="text-[15px] font-semibold text-label">
+                          {format(parsedDate, "dd")}
+                        </span>
+                        <span className="text-[10px] font-semibold text-label-tertiary mt-0.5 uppercase">
+                          {format(parsedDate, "MMM", { locale: ptBR }).replace(".", "").toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-label-secondary shrink-0 tabular-nums" onClick={(e) => e.stopPropagation()}>
+                        <Clock size={13} strokeWidth={1.75} className="text-label-tertiary shrink-0" />
+                        <InlineInput
+                          type="text"
+                          value={appt.time?.substring(0, 5)}
+                          onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { time: v } })}
+                          className="text-[13px] font-medium text-label-secondary tabular-nums p-0 bg-transparent hover:bg-transparent h-auto min-h-[22px] w-11 border-0"
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0 flex flex-col items-start" onClick={(e) => e.stopPropagation()}>
+                        <InlineAutocomplete
+                          value={appt.service}
+                          suggestions={serviceSuggestions}
+                          onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { service: v } })}
+                          className={cn(
+                            "text-[14px] leading-5 font-semibold uppercase h-auto min-h-[22px] w-auto max-w-full border-0",
+                            appt.service?.toUpperCase() === "A DEFINIR" ? "text-status-danger" : "text-label"
+                          )}
+                        />
+                        <InlineInput
+                          value={appt.observations || ""}
+                          placeholder="Adicionar observação..."
+                          onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { observations: v } })}
+                          className="text-[11px] sm:text-[12px] leading-4 italic text-label-tertiary normal-case placeholder:normal-case truncate max-w-full p-0 bg-transparent h-auto min-h-[18px] text-left border-0"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      className="flex items-center justify-end gap-4 sm:gap-6 w-full sm:w-auto shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <PaymentSelector
+                        value={appt.paymentMethod || "PIX"}
+                        onChange={(val) => updateAppointmentMutation.mutate({ id: appt.id, updates: { paymentMethod: val } })}
+                        isCompact
+                        className="w-auto uppercase"
+                      />
+
+                      <div className="flex items-baseline gap-1 text-label tabular-nums">
+                        <span className="text-[12px] font-medium text-label-tertiary">R$</span>
+                        <InlineInput
+                          type="number"
+                          allowMath
+                          value={appt.value?.toString() || "0"}
+                          onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { value: parseFloat(v) || 0 } })}
+                          className="text-[16px] leading-5 font-semibold text-label p-0 bg-transparent h-auto min-h-[24px] w-14 tabular-nums border-0"
+                        />
+                      </div>
+
+                      {!isSelectionMode && (
+                        <button
+                          type="button"
+                          aria-label={
+                            confirmingDeleteId === appt.id
+                              ? "Confirmar exclusão do agendamento"
+                              : "Excluir registro"
+                          }
+                          onClick={(e) => handleDeleteClick(e, appt.id)}
+                          className={cn(
+                            "w-9 h-9 rounded-[10px] border-0 transition-colors duration-150 active:scale-[0.97] shrink-0 flex items-center justify-center cursor-pointer",
+                            confirmingDeleteId === appt.id
+                              ? "bg-status-danger text-on-tint"
+                              : "bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-status-danger"
+                          )}
+                        >
+                          {confirmingDeleteId === appt.id ? (
+                            <span className="font-semibold text-[13px] leading-none">?</span>
+                          ) : (
+                            <Trash2 size={15} strokeWidth={1.75} />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </main>
+
+      {/* Preset Modal */}
+      <Modal
+        isOpen={showPreset}
+        onClose={() => setShowPreset(false)}
+        title="Preset de agendamento"
+        subtitle="Preferências usadas para gerar agendamentos em lote"
+        className="!max-w-[700px]"
+      >
+        <div className="flex flex-col gap-4 py-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSuggestPresets}
+              className="h-[36px] px-3.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[12px] font-medium text-label border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+            >
+              Sugerir via histórico
+            </button>
+            {client.preset && (
+              <button
+                type="button"
+                onClick={() => setIsRemovePresetModalOpen(true)}
+                className="h-[36px] px-3.5 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[12px] font-medium text-label-secondary hover:text-status-danger border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+              >
+                Limpar preset
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {[
-              { label: "Serviço Padrão", field: "service", placeholder: "EX: CORTE", value: localPreset?.service || "" },
-              { label: "Valor Padrão", field: "value", placeholder: "R$ 0,00", value: localPreset?.value || "" },
-              { label: "Forma de Pagamento", field: "payment", options: ["PIX", "DINHEIRO", "CARTÃO", "CORTESIA"], value: localPreset?.payment || "PIX" },
-              { label: "Dia da Semana Padrão", field: "dayOfWeek", value: localPreset?.dayOfWeek || "" },
-              { label: "Horário Padrão", field: "time", placeholder: "EX: 14:00", value: localPreset?.time || "" }
-            ].map((cfg, i) => (
-              <div key={i} className="bg-surface-page/50 p-2.5 rounded-lg space-y-0.5">
-                <p className="text-[8px] font-black text-text-muted uppercase tracking-widest leading-none">{cfg.label}</p>
+              { label: "Serviço padrão", field: "service", placeholder: "Ex: Corte", value: localPreset?.service || "" },
+              { label: "Valor padrão", field: "value", placeholder: "R$ 0,00", value: localPreset?.value || "" },
+              { label: "Forma de pagamento", field: "payment", options: ["PIX", "DINHEIRO", "CARTÃO", "CORTESIA"], value: localPreset?.payment || "PIX" },
+              { label: "Dia da semana", field: "dayOfWeek", value: localPreset?.dayOfWeek || "" },
+              { label: "Horário padrão", field: "time", placeholder: "Ex: 14:00", value: localPreset?.time || "" }
+            ].map((cfg) => (
+              <div
+                key={cfg.field}
+                className="bg-surface-subtle focus-within:bg-surface-elevated rounded-[14px] px-3.5 py-2.5 space-y-1 transition-colors duration-150 border-0"
+              >
+                <label className="text-[12px] font-medium text-label-secondary block leading-4">
+                  {cfg.label}
+                </label>
                 {cfg.field === "payment" ? (
                   <PaymentSelector
                     value={cfg.value}
@@ -735,12 +1142,13 @@ export default function ClientProfilePage() {
                       updateMutation.mutate({ preset: updatedPreset });
                     }}
                     isCompact
+                    className="uppercase"
                   />
                 ) : cfg.field === "dayOfWeek" ? (
                   <PremiumSelector
                     value={cfg.value}
                     options={[
-                      { value: "", label: "Nenhum" },
+                      { value: "", label: "Selecionar dia" },
                       ...["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"].map(d => ({ value: d, label: d }))
                     ]}
                     onSelect={(val) => {
@@ -748,12 +1156,13 @@ export default function ClientProfilePage() {
                       setLocalPreset(updatedPreset);
                       updateMutation.mutate({ preset: updatedPreset });
                     }}
-                    className="w-full text-left px-0 py-0.5 justify-start text-[11px] font-black text-white h-auto bg-transparent hover:bg-transparent"
+                    className="w-full text-left px-0 py-0.5 justify-start text-[14px] font-medium text-label uppercase h-auto bg-transparent hover:bg-transparent border-0"
                     dropdownClassName="left-0 right-auto min-w-[160px]"
                   />
                 ) : (
-                  <input 
+                  <input
                     type="text"
+                    aria-label={cfg.label}
                     value={cfg.value}
                     placeholder={cfg.placeholder}
                     onChange={(e) => {
@@ -770,285 +1179,33 @@ export default function ClientProfilePage() {
                       const updatedPreset = { ...(localPresetRef.current || {}), [cfg.field]: formattedVal };
                       updateMutation.mutate({ preset: updatedPreset });
                     }}
-                    className="bg-transparent border-none text-[11px] font-black text-white uppercase outline-none w-full p-0"
+                    className={cn(
+                      "bg-transparent text-[14px] font-medium text-label placeholder:text-label-tertiary tabular-nums w-full p-0 border-0 focus:outline-none",
+                      cfg.field === "service" && "uppercase"
+                    )}
                   />
                 )}
               </div>
             ))}
           </div>
 
-          {localPreset?.dayOfWeek && (
-            <div className="flex justify-end pt-1 border-none">
-              <button
-                type="button"
-                onClick={handleGenerateBatch}
-                className="py-2 px-4 rounded-lg bg-brand-primary text-surface-page text-[8px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
-              >
-                <CalendarPlus size={12} />
-                Gerar Lote de {client.plano && client.plano !== "Nenhum" ? (client.limite_cortes || 4) : 4} Agendamentos
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Plan Details */}
-      {client.plano !== "Nenhum" && (
-        <div className="bg-surface-section/30 p-5 rounded-2xl space-y-4 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-48 h-48 bg-brand-primary/5 blur-[80px] pointer-events-none" />
-          
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-brand-primary/10 flex items-center justify-center text-brand-primary shrink-0">
-                <Crown size={16} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <select 
-                    value={client.plano || ""}
-                    onChange={(e) => updateMutation.mutate({ plano: e.target.value })}
-                    className="bg-transparent border-none text-base font-black text-white uppercase tracking-tighter outline-none cursor-pointer hover:text-brand-primary transition-colors appearance-none"
-                  >
-                    {["Nenhum", "Mensal", "Semestral", "Anual", "Pausado"].map(p => (
-                      <option key={p} value={p} className="bg-surface-section">{p} Plan</option>
-                    ))}
-                  </select>
-                  <span className="w-1.5 h-1.5 rounded-full bg-brand-primary" />
-                  <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Ciclo Ativo</span>
-                </div>
-              </div>
-            </div>
-          </div>
- 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            {/* Credit Usage */}
-            <div className="space-y-2 bg-surface-page/20 p-3.5 rounded-xl">
-              <div className="flex justify-between items-center">
-                <p className="text-[8px] font-black text-text-muted uppercase tracking-widest">Uso de Créditos</p>
-                <span className={cn("text-[10px] font-black", planUsage.over ? "text-rose-400" : "text-brand-primary")}>{planUsage.pct}%</span>
-              </div>
-              <div className="flex items-baseline gap-1.5">
-                <h4 className={cn("text-2xl font-display font-black leading-none", planUsage.over ? "text-rose-400" : "text-white")}>{planUsage.used}</h4>
-                <span className="text-sm font-bold text-text-muted">/</span>
-                <InlineInput
-                  type="number"
-                  value={client.limite_cortes || 0}
-                  onSave={(v) => updateMutation.mutate({ limite_cortes: parseInt(v) })}
-                  className="text-lg font-black text-text-muted p-0 w-12 bg-transparent h-auto inline-block"
-                />
-              </div>
-              <div className="h-1 bg-white/5 rounded-full overflow-hidden">
-                <div className={cn("h-full transition-all duration-700", planUsage.over ? "bg-rose-500/60" : "bg-brand-primary/50")} style={{ width: `${planUsage.pct}%` }} />
-              </div>
-            </div>
-
-            {/* Plan Value */}
-            <div className="bg-surface-page/20 p-3.5 rounded-xl flex flex-col justify-between h-full space-y-1">
-              <p className="text-[8px] font-black text-text-muted uppercase tracking-widest">Valor do Plano</p>
-              <div className="flex items-baseline gap-1">
-                <span className="text-[10px] font-bold text-text-muted">R$</span>
-                <InlineInput
-                  type="number"
-                  value={client.valor_plano?.toFixed(2)}
-                  onSave={(v) => updateMutation.mutate({ valor_plano: parseFloat(v) })}
-                  className="text-lg font-black text-white p-0 h-auto w-24 bg-transparent"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-white/5 flex items-center gap-3">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Edit3 size={10} className="text-text-muted" />
-              <p className="text-[8px] font-black text-text-muted uppercase tracking-widest">Notas:</p>
-            </div>
-            <InlineInput
-              value={client.observacoes_plano || "Adicionar observação específica do plano..."}
-              onSave={(v) => updateMutation.mutate({ observacoes_plano: v })}
-              className="text-xs text-text-muted font-medium italic p-0 hover:text-white transition-all h-auto flex-1 bg-transparent"
-            />
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setShowPreset(false);
+                handleGenerateBatch();
+              }}
+              className="w-full sm:w-auto px-5 h-[44px] md:h-[40px] rounded-full bg-tint text-on-tint text-[14px] font-medium border-0 transition-all duration-150 hover:opacity-90 active:scale-[0.97] cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <CalendarPlus size={16} strokeWidth={1.75} />
+              <span>
+                Gerar lote de {batchTargetCount} {batchTargetCount === 1 ? "agendamento" : "agendamentos"}
+              </span>
+            </button>
           </div>
         </div>
-      )}
-
-      {/* History Timeline */}
-      <div className="space-y-6">
-         <div className="flex justify-between items-center px-4">
-            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest">Linha do Tempo de Atendimento</h3>
-            <div className="h-px flex-1 mx-6 bg-white/5" />
-            <div className="flex items-center gap-3">
-              {isSelectionMode ? (
-                <>
-                  <button
-                    onClick={() => {
-                      const selectedAppts = clientAppointments
-                        .filter(a => selectedApptIds.includes(a.id))
-                        .map(a => ({ id: a.id }));
-                      if (selectedAppts.length > 0) {
-                        deleteMultipleAppointmentsMutation.mutate(selectedAppts);
-                      }
-                    }}
-                    disabled={selectedApptIds.length === 0 || deleteMultipleAppointmentsMutation.isPending}
-                    className="py-1 px-3 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all cursor-pointer disabled:opacity-40"
-                  >
-                    {deleteMultipleAppointmentsMutation.isPending ? "Excluindo..." : `Excluir ${selectedApptIds.length} Selecionados`}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsSelectionMode(false);
-                      setSelectedApptIds([]);
-                    }}
-                    className="py-1 px-3 rounded-lg bg-white/5 hover:bg-white/10 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </>
-              ) : (
-                clientAppointments.length > 0 && (
-                  <button
-                    onClick={() => setIsSelectionMode(true)}
-                    className="py-1 px-3 rounded-lg bg-brand-primary text-surface-page text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
-                  >
-                    Selecionar Vários
-                  </button>
-                )
-              )}
-              <span className="text-[9px] font-black text-text-muted tabular-nums">{clientAppointments.length} REGISTROS</span>
-            </div>
-         </div>
-
-         <div className="space-y-2">
-            {clientAppointments.length === 0 ? (
-               <div className="py-20 text-center text-text-muted italic text-[10px] uppercase font-bold tracking-widest opacity-20">Sem histórico</div>
-            ) : (
-               clientAppointments.map((appt) => {
-                 const isLast = appt.id === lastAppointmentId;
-                 const isSelected = selectedApptIds.includes(appt.id);
-                 const handleCardClick = (e: React.MouseEvent) => {
-                   const target = e.target as HTMLElement;
-                   if (target.closest("input, button, select, [role='button'], .interactive")) {
-                     return;
-                   }
-                   if (isSelectionMode) {
-                     setSelectedApptIds(prev =>
-                       prev.includes(appt.id)
-                         ? prev.filter(id => id !== appt.id)
-                         : [...prev, appt.id]
-                     );
-                     return;
-                   }
-                   setSelectedDate(parseISO(appt.date));
-                   router.push("/agenda");
-                 };
-
-                 return (
-                   <div 
-                     key={appt.id} 
-                     onClick={handleCardClick}
-                     className={cn(
-                       "flex flex-col md:flex-row items-start md:items-center gap-4 px-6 py-5 rounded-3xl transition-all group border-none cursor-pointer",
-                       isSelected
-                         ? "bg-brand-primary/10 shadow-lg ring-1 ring-brand-primary/30"
-                         : isLast 
-                         ? "bg-surface-subtle/80 hover:bg-surface-subtle ring-1 ring-brand-primary/20 shadow-lg shadow-brand-primary/5" 
-                         : "bg-surface-section/20 hover:bg-surface-section/40"
-                     )}
-                   >
-                     {isSelectionMode && (
-                       <div className="flex items-center justify-center shrink-0 pr-1 interactive" onClick={(e) => e.stopPropagation()}>
-                         <input
-                           type="checkbox"
-                           checked={isSelected}
-                           onChange={() => {
-                             setSelectedApptIds(prev =>
-                               prev.includes(appt.id)
-                                 ? prev.filter(id => id !== appt.id)
-                                 : [...prev, appt.id]
-                             );
-                           }}
-                           className="w-4 h-4 cursor-pointer accent-brand-primary"
-                         />
-                       </div>
-                     )}
-
-                     <div className="flex items-center gap-4 shrink-0">
-                       <div className="w-12 h-12 rounded-2xl bg-surface-page flex flex-col items-center justify-center shadow-lg">
-                         <span className="text-[12px] font-black text-brand-primary leading-none">{format(parseISO(appt.date), "dd")}</span>
-                         <span className="text-[8px] font-black text-text-muted uppercase leading-none mt-0.5">{format(parseISO(appt.date), "MMM", { locale: ptBR })}</span>
-                       </div>
-                       <div className="flex items-center gap-1.5 text-text-muted" onClick={(e) => e.stopPropagation()}>
-                          <Clock size={12} />
-                          <InlineInput
-                            type="text"
-                            value={appt.time?.substring(0, 5)}
-                            onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { time: v } })}
-                            className="text-[11px] font-bold p-0 bg-transparent hover:bg-transparent h-auto"
-                          />
-                       </div>
-                     </div>
-
-                     <div className="flex-1 min-w-0 md:pl-4 space-y-0.5" onClick={(e) => e.stopPropagation()}>
-                       <div className="flex items-center gap-3">
-                         <InlineAutocomplete
-                           value={appt.service}
-                           suggestions={serviceSuggestions}
-                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { service: v } })}
-                           className="text-[12px] font-black text-white uppercase tracking-wide group-hover:text-brand-primary transition-colors h-auto"
-                         />
-                         {isLast && (
-                           <span className="px-1.5 py-0.5 bg-brand-primary text-surface-page text-[8px] font-black uppercase rounded tracking-widest shrink-0 select-none">
-                             Último
-                           </span>
-                         )}
-                         <PaymentSelector
-                           value={appt.paymentMethod || "PIX"}
-                           onChange={(val) => updateAppointmentMutation.mutate({ id: appt.id, updates: { paymentMethod: val } })}
-                           isCompact
-                           className="w-[120px]"
-                         />
-                       </div>
-                       <InlineInput
-                         value={appt.observations || ""}
-                         placeholder="Adicionar observação..."
-                         onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { observations: v } })}
-                         className="text-[10px] text-text-muted italic truncate max-w-lg p-0 bg-transparent hover:bg-white/5 transition-all text-left block"
-                       />
-                     </div>
-
-                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end mt-4 md:mt-0" onClick={(e) => e.stopPropagation()}>
-                       <div className="flex items-center gap-1.5 font-display font-black text-lg text-white">
-                         <span className="text-[10px] text-text-muted">R$</span>
-                         <InlineInput
-                           type="number"
-                           value={appt.value?.toString() || "0"}
-                           onSave={(v) => updateAppointmentMutation.mutate({ id: appt.id, updates: { value: parseFloat(v) || 0 } })}
-                           className="p-0 bg-transparent hover:bg-white/5 transition-all h-auto w-16"
-                         />
-                       </div>
-                       {!isSelectionMode && (
-                         <button 
-                           onClick={(e) => handleDeleteClick(e, appt.id)}
-                           className={cn(
-                             "p-3 rounded-2xl bg-white/5 transition-all border-none shrink-0 w-11 h-11 flex items-center justify-center",
-                             confirmingDeleteId === appt.id 
-                               ? "text-rose-500 hover:bg-rose-500 hover:text-white" 
-                               : "text-text-muted hover:text-rose-500 hover:bg-rose-500/10"
-                           )}
-                         >
-                           {confirmingDeleteId === appt.id ? (
-                             <span className="font-black text-[13px] leading-none animate-pulse">?</span>
-                           ) : (
-                             <Trash2 size={16} />
-                           )}
-                         </button>
-                       )}
-                     </div>
-                   </div>
-                 );
-               })
-            )}
-         </div>
-      </div>
+      </Modal>
 
       {/* Name Change Migration Confirm Modal */}
       <Modal
@@ -1057,36 +1214,42 @@ export default function ClientProfilePage() {
           setIsNameModalOpen(false);
           setPendingName("");
         }}
-        title="Atualizar Nome e Histórico"
+        title="Atualizar nome e histórico"
+        className="modal-compact"
       >
-        <div className="flex flex-col gap-4 py-1 text-center">
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
-            Deseja migrar todos os agendamentos antigos de <span className="text-white font-black uppercase">"{client.nome}"</span> para o novo nome <span className="text-white font-black uppercase">"{pendingName}"</span>?
+        <div className="flex flex-col gap-4 py-1">
+          <p className="text-[14px] text-label-secondary leading-relaxed">
+            Deseja migrar todos os agendamentos antigos de{" "}
+            <span className="text-label font-semibold">&ldquo;{client.nome}&rdquo;</span> para o novo nome{" "}
+            <span className="text-label font-semibold">&ldquo;{pendingName}&rdquo;</span>?
           </p>
 
           <div className="flex flex-col gap-2 w-full">
             <button
+              type="button"
               onClick={() => updateClientAndMigrateHistoryMutation.mutate({ newName: pendingName, migrate: true })}
               disabled={updateClientAndMigrateHistoryMutation.isPending}
-              className="w-full py-2.5 rounded-xl bg-brand-primary text-surface-page text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="w-full min-h-[44px] px-4 rounded-full bg-tint text-on-tint text-[14px] font-medium border-0 hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer disabled:opacity-50"
             >
-              {updateClientAndMigrateHistoryMutation.isPending ? "Migrando..." : "Sim, Migrar Todo o Histórico"}
-            </button>
-            
-            <button
-              onClick={() => updateClientAndMigrateHistoryMutation.mutate({ newName: pendingName, migrate: false })}
-              disabled={updateClientAndMigrateHistoryMutation.isPending}
-              className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
-            >
-              Apenas Mudar Nome (Manter Histórico Separado)
+              {updateClientAndMigrateHistoryMutation.isPending ? "Migrando..." : "Sim, migrar todo o histórico"}
             </button>
 
             <button
+              type="button"
+              onClick={() => updateClientAndMigrateHistoryMutation.mutate({ newName: pendingName, migrate: false })}
+              disabled={updateClientAndMigrateHistoryMutation.isPending}
+              className="w-full min-h-[44px] px-4 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label text-[14px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+            >
+              Apenas mudar nome (manter histórico separado)
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setIsNameModalOpen(false);
                 setPendingName("");
               }}
-              className="w-full py-2 bg-transparent text-text-muted hover:text-white text-[9px] font-black uppercase tracking-wider border-none cursor-pointer"
+              className="w-full min-h-[44px] px-4 rounded-full bg-transparent hover:bg-surface-subtle text-label-secondary hover:text-label text-[14px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
             >
               Cancelar
             </button>
@@ -1102,15 +1265,15 @@ export default function ClientProfilePage() {
           setShowFirstDatePicker(false);
           setActiveDatePickerIdx(null);
         }}
-        title="Visualizar e Editar Lote do Plano"
+        title="Gerar agendamentos em lote"
       >
         <div className="flex flex-col gap-4 py-1">
           {/* First Date Calendar Picker Selector */}
           <div className="figma-form-group relative">
-            <div className="flex justify-between items-center mb-1">
-              <label className="figma-form-label mb-0">Data do Primeiro Agendamento</label>
+            <div className="figma-form-label-row">
+              <label className="figma-form-label">Data do primeiro agendamento</label>
               {generatedAppointments.length >= 2 && (
-                <span className="text-[9px] font-black text-brand-primary uppercase tracking-widest bg-brand-primary/5 px-2.5 py-1 rounded-lg">
+                <span className="text-[12px] font-medium text-label-secondary tabular-nums bg-surface-subtle px-2.5 py-0.5 rounded-full border-0">
                   {getDatesRangeLabel()}
                 </span>
               )}
@@ -1121,13 +1284,13 @@ export default function ClientProfilePage() {
                 setShowFirstDatePicker(!showFirstDatePicker);
                 setActiveDatePickerIdx(null);
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase text-left flex items-center justify-between cursor-pointer"
+              className="figma-form-input text-left flex items-center justify-between cursor-pointer tabular-nums"
             >
-              <span>{firstDate ? format(new Date(firstDate + "T12:00:00"), "dd/MM/yyyy") : "Selecionar Data"}</span>
-              <Calendar size={14} className="text-text-secondary" />
+              <span>{firstDate ? format(new Date(firstDate + "T12:00:00"), "dd/MM/yyyy") : "Selecionar data"}</span>
+              <Calendar size={15} strokeWidth={1.75} className="text-label-secondary shrink-0" />
             </button>
             {showFirstDatePicker && (
-              <div className="absolute left-0 top-full mt-2 z-[9999] bg-[#121214] border border-white/[0.05] rounded-3xl shadow-2xl p-3 figma-datepicker-popover">
+              <div className="absolute left-0 top-full mt-2 z-[9999] bg-surface rounded-[20px] shadow-2xl p-3 figma-datepicker-popover border-0">
                 <DayPicker
                   mode="single"
                   selected={firstDate ? new Date(firstDate + "T12:00:00") : undefined}
@@ -1147,8 +1310,9 @@ export default function ClientProfilePage() {
           {/* Interval and Quantity Configuration Row */}
           <div className="grid grid-cols-2 gap-3">
             <div className="figma-form-group">
-              <label className="figma-form-label">Intervalo (Dias)</label>
+              <label className="figma-form-label" htmlFor="batch-interval-days">Intervalo (dias)</label>
               <input
+                id="batch-interval-days"
                 type="number"
                 min="1"
                 max="90"
@@ -1158,12 +1322,13 @@ export default function ClientProfilePage() {
                   setIntervalDays(val);
                   regenerateList(firstDate, val, batchCount);
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase outline-none text-white focus:border-brand-primary transition-all"
+                className="figma-form-input tabular-nums"
               />
             </div>
             <div className="figma-form-group">
-              <label className="figma-form-label">Quantidade de Agendamentos</label>
+              <label className="figma-form-label" htmlFor="batch-count">Quantidade</label>
               <input
+                id="batch-count"
                 type="number"
                 min="1"
                 max="24"
@@ -1173,29 +1338,37 @@ export default function ClientProfilePage() {
                   setBatchCount(val);
                   regenerateList(firstDate, intervalDays, val);
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase outline-none text-white focus:border-brand-primary transition-all"
+                className="figma-form-input tabular-nums"
               />
             </div>
           </div>
 
           {/* Procedure Naming Selection Dropdown */}
           <div className="figma-form-group">
-            <label className="figma-form-label">Procedimento nos Agendamentos</label>
-            <select
+            <span className="figma-form-label">Procedimento nos agendamentos</span>
+            <PremiumSelector
               value={procedureNaming}
-              onChange={(e) => setProcedureNaming(e.target.value as "preset" | "x-dia")}
-              className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase outline-none text-white focus:border-brand-primary transition-all cursor-pointer"
-            >
-              <option value="preset" className="bg-[#121214]">Usar Preset do Cliente ({localPreset?.service || "A DEFINIR"})</option>
-              <option value="x-dia" className="bg-[#121214]">Usar Contagem do Plano ("Xº DIA")</option>
-            </select>
+              onSelect={(val) => setProcedureNaming(val as "preset" | "x-dia")}
+              options={[
+                {
+                  value: "preset",
+                  label: `Usar preset do cliente (${localPreset?.service || "A definir"})`,
+                },
+                {
+                  value: "x-dia",
+                  label: 'Usar contagem do plano ("Xº dia")',
+                },
+              ]}
+              fullWidth
+              ariaLabel="Procedimento nos agendamentos"
+            />
           </div>
 
           {/* Second Day Setup */}
-          <div className="p-3 bg-surface-section/40 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] font-black text-white uppercase tracking-widest cursor-pointer select-none" htmlFor="toggle-second-day">
-                Ativar Segundo Dia Padrão
+          <div className="p-3.5 bg-surface-subtle rounded-[14px] space-y-3 border-0">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-[13px] font-medium text-label cursor-pointer select-none" htmlFor="toggle-second-day">
+                Ativar segundo dia padrão
               </label>
               <input
                 id="toggle-second-day"
@@ -1206,68 +1379,79 @@ export default function ClientProfilePage() {
                   setHasSecondDay(checked);
                   regenerateList(firstDate, intervalDays, batchCount, checked, secondDayOfWeek, secondDayTime);
                 }}
-                className="w-4 h-4 cursor-pointer accent-brand-primary"
               />
             </div>
-            
+
             {hasSecondDay && (
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div className="figma-form-group">
-                  <label className="figma-form-label">Segundo Dia da Semana</label>
-                  <select
+                  <span className="figma-form-label">Segundo dia</span>
+                  <PremiumSelector
                     value={secondDayOfWeek}
-                    onChange={(e) => {
-                      const day = e.target.value;
+                    onSelect={(day) => {
                       setSecondDayOfWeek(day);
                       regenerateList(firstDate, intervalDays, batchCount, hasSecondDay, day, secondDayTime);
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase outline-none text-white focus:border-brand-primary transition-all cursor-pointer"
-                  >
-                    {["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"].map((d) => (
-                      <option key={d} value={d} className="bg-[#121214]">{d}</option>
-                    ))}
-                  </select>
+                    options={[
+                      "Segunda-feira",
+                      "Terça-feira",
+                      "Quarta-feira",
+                      "Quinta-feira",
+                      "Sexta-feira",
+                      "Sábado",
+                      "Domingo",
+                    ].map((d) => ({ value: d, label: d }))}
+                    fullWidth
+                    ariaLabel="Segundo dia"
+                    className="bg-surface-elevated"
+                  />
                 </div>
                 <div className="figma-form-group">
-                  <label className="figma-form-label">Horário do Segundo Dia</label>
-                  <input
-                    type="time"
+                  <span className="figma-form-label">Horário</span>
+                  <TimeSelector
                     value={secondDayTime}
-                    onChange={(e) => {
-                      const time = e.target.value;
+                    onChange={(time) => {
                       setSecondDayTime(time);
                       regenerateList(firstDate, intervalDays, batchCount, hasSecondDay, secondDayOfWeek, time);
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-surface-page border border-white/[0.05] text-[11px] font-black uppercase outline-none text-white focus:border-brand-primary transition-all"
+                    ariaLabel="Horário do segundo dia"
+                    showIcon
+                    className="bg-surface-elevated"
                   />
                 </div>
               </div>
             )}
           </div>
 
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
-            Confirme as datas e horários dos {batchCount} agendamentos do plano para <span className="text-white font-black uppercase">"{client.nome}"</span>:
-          </p>
+          <div className="rounded-[14px] bg-surface-subtle p-3 flex items-center justify-between gap-3 border-0">
+            <span className="text-[13px] text-label-secondary">Resumo do lote</span>
+            <span className="text-[14px] font-medium text-label tabular-nums">
+              {batchCount} {batchCount === 1 ? "agendamento" : "agendamentos"} · {client.nome}
+            </span>
+          </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             {computedAppointmentsWithNames.map((appt, idx) => (
-              <div key={idx} className="bg-surface-page/50 p-3 rounded-xl flex items-center justify-between gap-3 border border-white/5 relative">
+              <div
+                key={idx}
+                className="bg-surface-subtle p-3 rounded-[14px] flex items-center justify-between gap-3 relative border-0"
+              >
                 {/* Calendar Button for Individual Week Date */}
-                <div className="flex flex-col gap-1 relative">
-                  <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Semana {idx + 1}</span>
+                <div className="flex flex-col gap-0.5 relative">
+                  <span className="text-[11px] font-medium text-label-tertiary">Semana {idx + 1}</span>
                   <button
                     type="button"
                     onClick={() => {
                       setShowFirstDatePicker(false);
                       setActiveDatePickerIdx(activeDatePickerIdx === idx ? null : idx);
                     }}
-                    className="bg-transparent border-none text-[11px] font-black text-white outline-none flex items-center gap-1.5 cursor-pointer p-0"
+                    className="bg-transparent text-[14px] font-medium text-label tabular-nums flex items-center gap-1.5 cursor-pointer p-0 min-h-[28px] border-0"
                   >
-                    <span>{appt.date ? format(new Date(appt.date + "T12:00:00"), "dd/MM/yyyy") : "---"}</span>
-                    <Calendar size={11} className="text-text-secondary" />
+                    <span>{appt.date ? format(new Date(appt.date + "T12:00:00"), "dd/MM/yyyy") : "—"}</span>
+                    <Calendar size={13} strokeWidth={1.75} className="text-label-secondary" />
                   </button>
                   {activeDatePickerIdx === idx && (
-                    <div className="absolute left-0 top-full mt-2 z-[9999] bg-[#121214] border border-white/[0.05] rounded-3xl shadow-2xl p-3 figma-datepicker-popover">
+                    <div className="absolute left-0 top-full mt-2 z-[9999] bg-surface rounded-[20px] shadow-2xl p-3 figma-datepicker-popover border-0">
                       <DayPicker
                         mode="single"
                         selected={appt.date ? new Date(appt.date + "T12:00:00") : undefined}
@@ -1284,46 +1468,53 @@ export default function ClientProfilePage() {
                   )}
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Horário</span>
-                  <input
-                    type="time"
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-medium text-label-tertiary">
+                    Horário
+                  </span>
+                  <TimeSelector
                     value={appt.time}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       const updated = [...generatedAppointments];
-                      updated[idx].time = e.target.value;
+                      updated[idx].time = val;
                       setGeneratedAppointments(updated);
                     }}
-                    className="bg-transparent border-none text-[11px] font-black text-white outline-none w-16"
+                    ariaLabel={`Horário da semana ${idx + 1}`}
+                    showIcon
+                    className="min-h-[34px] px-2.5 py-1 rounded-[10px] bg-surface-elevated w-auto gap-2"
                   />
                 </div>
 
-                <div className="flex flex-col gap-1 min-w-[100px] shrink-0 text-right">
-                  <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Procedimento</span>
-                  <span className="text-[11px] font-black text-brand-primary uppercase truncate max-w-[120px]">{appt.procedureName}</span>
+                <div className="flex flex-col gap-0.5 min-w-[96px] shrink-0 text-right">
+                  <span className="text-[11px] font-medium text-label-tertiary">Procedimento</span>
+                  <span className="text-[13px] font-medium text-label-secondary truncate max-w-[130px]">
+                    {appt.procedureName}
+                  </span>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-col gap-2 w-full pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <button
-              onClick={() => saveBatchMutation.mutate()}
-              disabled={saveBatchMutation.isPending}
-              className="w-full py-2.5 rounded-xl bg-brand-primary text-surface-page text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
-            >
-              {saveBatchMutation.isPending ? "Agendando Lote..." : "Confirmar e Salvar Lote"}
-            </button>
-            
-            <button
+              type="button"
               onClick={() => {
                 setIsGenerateModalOpen(false);
                 setShowFirstDatePicker(false);
                 setActiveDatePickerIdx(null);
               }}
-              className="w-full py-2 bg-transparent text-text-muted hover:text-white text-[9px] font-black uppercase tracking-wider border-none cursor-pointer"
+              className="h-[44px] px-4 rounded-full bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label text-[14px] font-medium border-0 transition-colors duration-150 cursor-pointer"
             >
               Cancelar
+            </button>
+
+            <button
+              type="button"
+              onClick={() => saveBatchMutation.mutate()}
+              disabled={saveBatchMutation.isPending}
+              className="h-[44px] px-5 rounded-full bg-tint text-on-tint text-[14px] font-medium border-0 hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+            >
+              {saveBatchMutation.isPending ? "Agendando lote..." : "Confirmar e salvar lote"}
             </button>
           </div>
         </div>
@@ -1334,14 +1525,16 @@ export default function ClientProfilePage() {
         isOpen={alertConfig.isOpen}
         onClose={() => setAlertConfig(prev => ({ ...prev, isOpen: false }))}
         title={alertConfig.title}
+        className="modal-compact"
       >
-        <div className="flex flex-col gap-4 py-1 text-center">
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
+        <div className="flex flex-col gap-4 py-1">
+          <p className="text-[14px] text-label-secondary leading-relaxed">
             {alertConfig.message}
           </p>
           <button
+            type="button"
             onClick={() => setAlertConfig(prev => ({ ...prev, isOpen: false }))}
-            className="w-full py-2.5 rounded-xl bg-brand-primary text-surface-page text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+            className="w-full min-h-[44px] px-4 rounded-full bg-tint text-on-tint text-[14px] font-medium border-0 hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer"
           >
             Ok
           </button>
@@ -1352,25 +1545,29 @@ export default function ClientProfilePage() {
       <Modal
         isOpen={isRemovePresetModalOpen}
         onClose={() => setIsRemovePresetModalOpen(false)}
-        title="Remover Preset"
+        title="Remover preset"
+        className="modal-compact"
       >
-        <div className="flex flex-col gap-4 py-1 text-center">
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
+        <div className="flex flex-col gap-4 py-1">
+          <p className="text-[14px] text-label-secondary leading-relaxed">
             Deseja mesmo remover o preset de automação deste cliente?
           </p>
           <div className="flex flex-col gap-2 w-full">
             <button
+              type="button"
               onClick={() => {
                 updateMutation.mutate({ preset: null });
+                setLocalPreset({});
                 setIsRemovePresetModalOpen(false);
               }}
-              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="w-full min-h-[44px] px-4 rounded-full bg-status-danger text-on-tint text-[14px] font-medium border-0 hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer"
             >
-              Remover Preset
+              Remover preset
             </button>
             <button
+              type="button"
               onClick={() => setIsRemovePresetModalOpen(false)}
-              className="w-full py-2 bg-transparent text-text-muted hover:text-white text-[9px] font-black uppercase tracking-wider border-none cursor-pointer"
+              className="w-full min-h-[44px] px-4 rounded-full bg-transparent hover:bg-surface-subtle text-label-secondary hover:text-label text-[14px] font-medium border-0 transition-colors duration-150 active:scale-[0.97] cursor-pointer"
             >
               Cancelar
             </button>

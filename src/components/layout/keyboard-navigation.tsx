@@ -35,6 +35,12 @@ export function KeyboardNavigation() {
         case "5":
           router.push("/clientes/padrao");
           break;
+        case "6":
+          router.push("/saidas");
+          break;
+        case "7":
+          router.push("/contas-cadastradas");
+          break;
         default:
           break;
       }

@@ -2,68 +2,104 @@
 @import "react-day-picker/dist/style.css";
 
 :root {
+  color-scheme: dark;
+
   /* Text Tokens */
-  --text-primary: #ffffff;
+  --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
-  --text-muted: #52525b;
+  --text-muted: #82828c;
 
   /* Surface Tokens */
   --background: #09090b;
-  --foreground: #ffffff;
+  --foreground: #fafafa;
   --surface-page: #09090b;
-  --surface-section: #18181b;
-  --surface-card: rgba(24, 24, 27, 0.8);
-  --surface-subtle: #27272a;
-  --surface-elevated: #3f3f46;
+  --surface-section: #131316;
+  --surface-row: #18181c;
+  --surface-card: #18181c;
+  --surface-subtle: #1f1f23;
+  --surface-elevated: #2b2b30;
 
-  /* Brand Tokens */
-  --brand-primary: #d4d4d8;
-  --brand-hover: #a1a1aa;
-  --brand-active: #71717a;
+  /* Table Palette */
+  --table-header: #121215;
+  --table-body: #0d0d10;
+  --table-hover: #16161a;
+  --table-active: #1d1d22;
+  --table-grid: #18181d;
+
+  /* Zero Borders (separation via tonal contrast and shadow) */
+  --border-subtle: transparent;
+  --border-hover: transparent;
+  --border-strong: transparent;
+
+  /* Brand & Status Tokens */
+  --brand-primary: #fafafa;
+  --brand-hover: #e4e4e7;
+  --brand-active: #d4d4d8;
+  --on-tint: #09090b;
+
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-danger: #ef4444;
+
+  /* Motion */
+  --ease-out-snappy: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
+  --color-system-bg: var(--surface-page);
+  --color-surface: var(--surface-section);
+  --color-surface-row: var(--surface-row);
   --color-surface-page: var(--surface-page);
   --color-surface-section: var(--surface-section);
   --color-surface-card: var(--surface-card);
   --color-surface-subtle: var(--surface-subtle);
   --color-surface-elevated: var(--surface-elevated);
 
+  --color-table-header: var(--table-header);
+  --color-table-body: var(--table-body);
+  --color-table-hover: var(--table-hover);
+  --color-table-active: var(--table-active);
+
+  --color-border-subtle: var(--border-subtle);
+  --color-border-hover: var(--border-hover);
+
+  --color-tint: var(--brand-primary);
+  --color-on-tint: var(--on-tint);
   --color-brand-primary: var(--brand-primary);
   --color-brand-hover: var(--brand-hover);
   --color-brand-active: var(--brand-active);
 
+  --color-label: var(--text-primary);
+  --color-label-secondary: var(--text-secondary);
+  --color-label-tertiary: var(--text-muted);
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.5);
-  --shadow-card-hover: 0 10px 30px rgba(0, 0, 0, 0.6);
-}
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-2xl: 28px;
 
-/* Global Border Reset as per design-system.md */
-*,
-::before,
-::after {
-  border-color: transparent !important;
-  border-width: 0 !important;
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-card-hover: 0 18px 44px rgba(0, 0, 0, 0.58);
 }
 
 html,
 body {
-  background-color: var(--surface-page) !important;
+  background-color: var(--surface-page);
   height: 100%;
   margin: 0;
 }
@@ -72,17 +108,88 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  body {
+    text-transform: uppercase;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    text-transform: inherit;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid rgba(250, 250, 250, 0.65);
+  outline-offset: 2px;
+}
+
+.liquid-glass {
+  background: #18181c;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.sheet-backdrop {
+  background: rgba(0, 0, 0, 0.8);
 }
 
 .glass-card {
-  background: var(--surface-card);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow-card);
-  transition: all 0.3s ease;
+  background: #18181c;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  transition: background-color 160ms var(--ease-out-snappy), box-shadow 160ms var(--ease-out-snappy);
 }
 
 .glass-card:hover {
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75);
+}
+
+/* Excel-style square cell highlight & active cell indicator */
+.excel-cell {
+  padding: 0;
+  border-radius: 0;
+  transition: background-color 0ms linear;
+}
+
+.excel-cell:hover {
+  background-color: var(--table-hover);
+}
+
+.excel-cell:focus-within {
+  background-color: var(--table-active);
+  position: relative;
+  z-index: 20;
+}
+
+.excel-cell :where(button, input, select, a):focus-visible {
+  outline: none;
+}
+
+/* Subtle internal table grid lines (sticky-safe via inset shadow) */
+table.border-collapse :where(th, td) {
+  box-shadow: inset -1px 0 0 var(--table-grid), inset 0 -1px 0 var(--table-grid);
+}
+
+table.border-collapse :where(th, td):last-child {
+  box-shadow: inset 0 -1px 0 var(--table-grid);
+}
+
+table.border-collapse tbody:last-child tr:last-child :where(th, td),
+table.border-collapse tfoot:last-child tr:last-child :where(th, td) {
+  box-shadow: inset -1px 0 0 var(--table-grid);
+}
+
+table.border-collapse tbody:last-child tr:last-child :where(th, td):last-child,
+table.border-collapse tfoot:last-child tr:last-child :where(th, td):last-child {
+  box-shadow: none;
 }
 
 /* Custom Scrollbar */
@@ -95,32 +202,34 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--surface-subtle);
-  border-radius: 10px;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: var(--surface-elevated);
 }
 
-/* Figma Modal Design Classes */
+/* Shared Modal / Sheet Design Classes (Opaque, Zero Borders) */
 .figma-modal {
   display: flex;
   flex-direction: column;
-  align-items: stretch !important; /* Stretch children to avoid shrinking */
-  padding: 20px !important;
-  gap: 12px !important;
-  background: var(--surface-section) !important;
-  border-radius: 32px !important;
+  align-items: stretch;
+  padding: 24px;
+  gap: 20px;
+  background: #18181c;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  border: 0;
+  border-radius: 28px;
   width: 100%;
-  max-width: 496px !important;
-  max-height: 90vh !important;
-  overflow-y: auto !important;
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
 .figma-modal.modal-compact {
-  max-width: 380px !important;
-  border-radius: 28px !important;
-  gap: 8px !important;
-  padding: 16px 20px 20px 20px !important;
+  max-width: 390px;
+  border-radius: 28px;
+  gap: 14px;
+  padding: 20px 24px 24px;
 }
 
 .figma-modal-header {
@@ -129,41 +238,48 @@ body {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  margin-bottom: 8px;
+  gap: 12px;
 }
 
 .figma-modal-title {
-  font-family: var(--font-sans) !important;
-  font-style: italic !important;
-  font-weight: 900 !important;
-  font-size: 20px !important;
-  line-height: 30px !important;
-  color: var(--text-primary) !important;
-  text-transform: uppercase !important;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 
 .figma-modal-close {
-  width: 40px !important;
-  height: 40px !important;
-  background: #242427 !important;
-  border-radius: 100000px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  color: var(--text-primary) !important;
-  transition: all 0.2s !important;
-  cursor: pointer !important;
+  width: 36px;
+  height: 36px;
+  background: var(--surface-subtle);
+  border: 0;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: background-color 160ms var(--ease-out-snappy), color 160ms var(--ease-out-snappy), transform 100ms ease-out;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .figma-modal-close:hover {
-  filter: brightness(1.2) !important;
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+}
+
+.figma-modal-close:active {
+  transform: scale(0.95);
 }
 
 .figma-form-group {
   display: flex;
   flex-direction: column;
-  align-items: stretch !important; /* Stretch children (inputs/selects) to fill container */
-  gap: 5px !important;
+  align-items: stretch;
+  gap: 8px;
   width: 100%;
 }
 
@@ -176,268 +292,290 @@ body {
 }
 
 .figma-form-label {
-  font-family: var(--font-sans) !important;
-  font-style: normal !important;
-  font-weight: 500 !important;
-  font-size: 10px !important;
-  line-height: 100% !important;
-  color: var(--text-muted) !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--text-secondary);
 }
 
 .figma-form-input {
-  width: 100% !important;
-  height: 45px !important;
-  background: var(--surface-subtle) !important;
-  border-radius: 16px !important;
-  padding: 0 20px !important;
-  font-family: var(--font-sans) !important;
-  font-style: normal !important;
-  font-weight: 500 !important;
-  font-size: 11px !important;
-  color: var(--text-primary) !important;
-  outline: none !important;
-  transition: background-color 0.2s !important;
+  width: 100%;
+  min-height: 44px;
+  background: var(--surface-subtle);
+  border: 0;
+  border-radius: 14px;
+  padding: 0 14px;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-primary);
+  transition: background-color 160ms var(--ease-out-snappy);
 }
 
+.figma-form-input:hover,
 .figma-form-input:focus {
-  background: #2e2e32 !important;
+  background: var(--surface-elevated);
 }
 
 .figma-form-textarea {
-  width: 100% !important;
-  height: 96px !important;
-  background: var(--surface-subtle) !important;
-  border-radius: 16px !important;
-  padding: 15px 20px !important;
-  font-family: var(--font-sans) !important;
-  font-style: normal !important;
-  font-weight: 500 !important;
-  font-size: 11px !important;
-  color: var(--text-primary) !important;
-  outline: none !important;
-  resize: none !important;
-  transition: background-color 0.2s !important;
+  width: 100%;
+  min-height: 96px;
+  background: var(--surface-subtle);
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-primary);
+  resize: vertical;
+  transition: background-color 160ms var(--ease-out-snappy);
 }
 
+.figma-form-textarea:hover,
 .figma-form-textarea:focus {
-  background: #2e2e32 !important;
+  background: var(--surface-elevated);
 }
 
 .figma-form-row {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px !important;
+  gap: 10px;
   width: 100%;
 }
 
 .figma-form-button-save {
-  display: flex;
+  display: inline-flex;
   flex-direction: row;
   justify-content: center;
   align-items: center;
-  width: 188px !important;
-  height: 34px !important;
-  background: var(--brand-primary) !important;
-  border-radius: 16px !important;
-  font-family: var(--font-sans) !important;
-  font-style: normal !important;
-  font-weight: 900 !important;
-  font-size: 12px !important;
-  line-height: 100% !important;
-  color: var(--surface-page) !important;
-  text-transform: uppercase !important;
-  margin: 12px auto 0 auto !important;
-  cursor: pointer !important;
-  transition: filter 0.2s, transform 0.1s !important;
+  min-width: 180px;
+  min-height: 44px;
+  padding: 0 20px;
+  background: var(--brand-primary);
+  border: 0;
+  border-radius: 9999px;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-tint);
+  margin: 8px auto 0;
+  cursor: pointer;
+  transition: opacity 160ms var(--ease-out-snappy), transform 100ms ease-out;
 }
 
 .figma-form-button-save:hover {
-  filter: brightness(1.1) !important;
+  opacity: 0.9;
 }
 
 .figma-form-button-save:active {
-  transform: scale(0.97) !important;
+  transform: scale(0.97);
 }
 
-/* Figma Free Slot Pills */
+.figma-form-button-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Free Slot Pills */
 .figma-free-slot {
-  width: 70px !important;
-  height: 30px !important;
-  background: var(--surface-subtle) !important;
-  border-radius: 16px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  font-family: var(--font-sans) !important;
-  font-style: normal !important;
-  font-weight: 500 !important;
-  font-size: 10px !important;
-  color: var(--text-primary) !important;
-  cursor: pointer !important;
-  transition: all 0.2s !important;
+  min-width: 70px;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--surface-subtle);
+  border: 0;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out-snappy), transform 100ms ease-out;
 }
 
 .figma-free-slot:hover {
-  filter: brightness(1.2) !important;
+  background: var(--surface-elevated);
+}
+
+.figma-free-slot:active {
+  transform: scale(0.97);
 }
 
 .figma-free-slot-active {
-  background: var(--brand-primary) !important;
-  color: var(--surface-page) !important;
-  font-weight: 900 !important;
+  background: var(--brand-primary);
+  color: var(--on-tint);
+  font-weight: 600;
 }
 
-/* Premium Design System Resets for Native HTML Inputs */
+/* Native HTML Inputs */
 input,
 select,
 textarea {
-  color-scheme: dark !important; /* Forces native popups, calendars and dropdown lists to be dark */
+  color-scheme: dark;
 }
 
 /* Custom Calendar Icon for Date Input */
 input[type="date"].figma-form-input {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 20px center !important;
-  background-size: 14px !important;
-  padding-right: 40px !important;
-  position: relative !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='1.75'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 40px;
+  position: relative;
 }
 
 /* Custom Clock Icon for Time Input */
 input[type="time"].figma-form-input {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 20px center !important;
-  background-size: 14px !important;
-  padding-right: 40px !important;
-  position: relative !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='1.75'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 40px;
+  position: relative;
 }
 
-/* Hide default indicators but keep them clickable on top of our icons */
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="time"]::-webkit-calendar-picker-indicator {
-  position: absolute !important;
-  right: 10px !important;
-  top: 0 !important;
-  width: 34px !important;
-  height: 100% !important;
-  opacity: 0 !important;
-  cursor: pointer !important;
-  z-index: 10 !important;
+  position: absolute;
+  right: 8px;
+  top: 0;
+  width: 34px;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 10;
 }
 
-/* Premium Chevron Arrow for Select inputs */
+/* Chevron Arrow for Select inputs */
 select.figma-form-input {
-  appearance: none !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 20px center !important;
-  background-size: 12px !important;
-  padding-right: 40px !important;
-  cursor: pointer !important;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23A1A1AA' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 14px;
+  padding-right: 40px;
+  cursor: pointer;
 }
 
-/* Premium Custom Checkbox styling */
+/* Custom Checkbox */
 input[type="checkbox"] {
-  appearance: none !important;
-  width: 18px !important;
-  height: 18px !important;
-  background: var(--surface-subtle) !important;
-  border-radius: 6px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  position: relative !important;
-  transition: all 0.2s ease !important;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: var(--surface-subtle);
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 160ms var(--ease-out-snappy);
 }
 
 input[type="checkbox"]:checked {
-  background: var(--brand-primary) !important;
+  background: var(--brand-primary);
 }
 
 input[type="checkbox"]:checked::after {
-  content: "" !important;
-  width: 5px !important;
-  height: 9px !important;
-  border: solid var(--surface-page) !important;
-  border-width: 0 2.5px 2.5px 0 !important;
-  transform: rotate(45deg) !important;
-  position: absolute !important;
-  top: 2px !important;
-  left: 6px !important;
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid var(--on-tint);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  position: absolute;
+  top: 3px;
+  left: 6px;
 }
 
-/* React Day Picker Custom Styling overrides */
+/* React Day Picker overrides (Zero Borders) */
 .rdp {
-  --rdp-cell-size: 36px !important;
-  --rdp-accent-color: var(--brand-primary) !important;
-  --rdp-background-color: var(--surface-subtle) !important;
-  margin: 0 !important;
-  color: var(--text-primary) !important;
+  --rdp-cell-size: 36px;
+  --rdp-accent-color: var(--brand-primary);
+  --rdp-background-color: var(--surface-subtle);
+  margin: 0;
+  color: var(--text-primary);
 }
 
-.rdp-day_selected, 
+.rdp-day_selected,
 .rdp-selected,
 .rdp-day_selected:hover,
 .rdp-selected:hover {
-  background-color: #FFFFFF !important;
-  color: #09090B !important;
-  font-weight: 900 !important;
-  border-radius: 50% !important; /* Circle highlight */
+  background-color: #fafafa !important;
+  color: #09090b !important;
+  font-weight: 600 !important;
+  border-radius: 50% !important;
 }
 
 .rdp-button:hover:not([disabled]):not(.rdp-day_selected):not(.rdp-selected) {
-  background-color: rgba(255, 255, 255, 0.05) !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
   border-radius: 50% !important;
 }
 
 .rdp-caption_label {
-  font-size: 12px !important;
-  font-weight: 900 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
 }
 
 .rdp-nav_button {
-  background-color: #242427 !important;
-  border-radius: 8px !important;
-  width: 28px !important;
-  height: 28px !important;
-  color: #FFFFFF !important;
+  background-color: var(--surface-subtle) !important;
   border: none !important;
+  border-radius: 10px !important;
+  width: 30px !important;
+  height: 30px !important;
+  color: var(--text-primary) !important;
 }
 
 .rdp-nav_button svg {
-  color: #FFFFFF !important;
-  fill: none !important; /* Keep outline styled arrows */
-  stroke: #FFFFFF !important;
+  color: var(--text-primary) !important;
+  fill: none !important;
+  stroke: var(--text-primary) !important;
 }
 
 .rdp-head_cell {
-  font-size: 9px !important;
-  font-weight: 900 !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
   color: var(--text-muted) !important;
-  text-transform: uppercase !important;
 }
 
-/* Datepicker popover 0.8x scaling */
 .figma-datepicker-popover {
-  transform: scale(0.8) !important;
-  transform-origin: top left !important;
-  margin-top: 8px !important;
+  transform: scale(0.9);
+  transform-origin: top left;
+  margin-top: 8px;
 }
 
 /* Hide native number spinners */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none !important;
-  margin: 0 !important;
+  -webkit-appearance: none;
+  margin: 0;
 }
 input[type="number"] {
-  -moz-appearance: textfield !important;
+  -moz-appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

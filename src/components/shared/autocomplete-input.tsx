@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useId } from "react";
 import { cn, normalizeText } from "@/lib/utils";
 
 export interface Suggestion<T = unknown> {
@@ -31,6 +31,7 @@ export function AutocompleteInput<T = unknown>({
 }: AutocompleteInputProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
 
   const filteredSuggestions = useMemo(() => {
     if (!value) return suggestions.slice(0, 8);
@@ -38,8 +39,6 @@ export function AutocompleteInput<T = unknown>({
       normalizeText(s.label).startsWith(normalizeText(value))
     );
   }, [value, suggestions]);
-
-  // Remove the useEffect that fought with manual state changes
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -63,10 +62,9 @@ export function AutocompleteInput<T = unknown>({
   };
 
   const handleBlur = (e: React.FocusEvent) => {
-    // If the click is inside the autocomplete container, don't close yet
     if (containerRef.current?.contains(e.relatedTarget as Node)) return;
     setIsOpen(false);
-    
+
     const trimmed = value.trim();
     const match = suggestions.find(
       (s) => normalizeText(s.label.trim()) === normalizeText(trimmed)
@@ -76,15 +74,24 @@ export function AutocompleteInput<T = unknown>({
     }
   };
 
+  const showDropdown = isOpen && filteredSuggestions.length > 0;
+  const normalizedValue = normalizeText(value.trim());
+
   return (
     <div className={cn("relative w-full", className)} ref={containerRef}>
       <input
         type="text"
+        role="combobox"
+        aria-expanded={showDropdown}
+        aria-controls={showDropdown ? listboxId : undefined}
+        aria-autocomplete="list"
         value={value}
         onChange={(e) => {
           const val = e.target.value;
           onChange(val);
-          const hasMatches = val ? suggestions.some(s => normalizeText(s.label).startsWith(normalizeText(val))) : suggestions.length > 0;
+          const hasMatches = val
+            ? suggestions.some((s) => normalizeText(s.label).startsWith(normalizeText(val)))
+            : suggestions.length > 0;
           setIsOpen(hasMatches);
         }}
         onKeyDown={handleKeyDown}
@@ -92,32 +99,56 @@ export function AutocompleteInput<T = unknown>({
         placeholder={placeholder}
         onFocus={() => setIsOpen(true)}
         className={cn(
-          "w-full outline-none",
-          inputClassName || "bg-surface-subtle border-none rounded-2xl px-4 py-3 text-sm text-text-primary focus:ring-1 focus:ring-brand-primary placeholder:text-text-muted"
+          "w-full",
+          inputClassName ||
+            "min-h-[40px] bg-surface-subtle hover:bg-surface-elevated focus:bg-surface-elevated border-0 rounded-[14px] px-3.5 py-2 text-sm text-label placeholder:text-label-tertiary transition-colors duration-150 ease-out"
         )}
       />
 
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-[#1c1c1f] backdrop-blur-3xl rounded-2xl p-1.5 shadow-2xl z-[2000] max-h-48 overflow-y-auto custom-scroll">
-          {filteredSuggestions.map((suggestion) => (
-            <button
-              key={suggestion.id}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onSelect(suggestion);
-                setIsOpen(false);
-              }}
-              className="w-full text-left px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-text-muted hover:text-white hover:bg-white/5 transition-all flex justify-between items-center"
-            >
-              <span>{suggestion.label}</span>
-              {suggestion.subLabel && (
-                <span className="text-[8px] bg-brand-primary/10 text-brand-primary px-1.5 py-0.5 rounded ml-2">
-                  {suggestion.subLabel}
-                </span>
-              )}
-            </button>
-          ))}
+      {showDropdown && (
+        <div
+          id={listboxId}
+          role="listbox"
+          className="absolute top-full left-0 right-0 mt-1.5 liquid-glass rounded-[14px] p-1.5 border-0 z-[500] max-h-52 overflow-y-auto custom-scroll origin-top"
+        >
+          {filteredSuggestions.map((suggestion) => {
+            const isSelected =
+              normalizedValue !== "" &&
+              normalizeText(suggestion.label.trim()) === normalizedValue;
+            return (
+              <button
+                key={suggestion.id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelect(suggestion);
+                  setIsOpen(false);
+                }}
+                className={cn(
+                  "w-full text-left px-3 py-2 min-h-[36px] rounded-[10px] border-0 text-[13px] font-medium transition-colors duration-150 ease-out flex justify-between items-center gap-2 cursor-pointer",
+                  isSelected
+                    ? "bg-tint text-on-tint"
+                    : "text-label-secondary hover:text-label hover:bg-surface-elevated"
+                )}
+              >
+                <span className="truncate">{suggestion.label}</span>
+                {suggestion.subLabel && (
+                  <span
+                    className={cn(
+                      "text-[11px] font-medium tabular-nums px-2 py-0.5 rounded-md shrink-0 border-0",
+                      isSelected
+                        ? "bg-[#e4e4e7] text-on-tint"
+                        : "bg-surface-subtle text-label-secondary"
+                    )}
+                  >
+                    {suggestion.subLabel}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

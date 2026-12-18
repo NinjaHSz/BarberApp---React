@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { 
-  Smartphone, 
-  Banknote, 
-  CreditCard, 
-  Zap, 
-  Gift, 
+import {
+  Smartphone,
+  Banknote,
+  CreditCard,
+  Zap,
+  Gift,
   ChevronDown,
-  Check
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ const OPTIONS = [
   { value: "CARTÃO", label: "Cartão", icon: CreditCard },
   { value: "PLANO", label: "Plano", icon: Zap },
   { value: "CORTESIA", label: "Cortesia", icon: Gift },
-  { value: "A DEFINIR", label: "A Definir", icon: Check },
+  { value: "A DEFINIR", label: "A definir", icon: Check },
 ];
 
 export type PaymentMethod = string;
@@ -27,87 +27,165 @@ interface PaymentSelectorProps {
   value: PaymentMethod;
   onChange: (value: PaymentMethod) => void;
   className?: string;
+  buttonClassName?: string;
   isCompact?: boolean;
+  flat?: boolean;
 }
 
-export function PaymentSelector({ value, onChange, className, isCompact = false }: PaymentSelectorProps) {
+export function PaymentSelector({
+  value,
+  onChange,
+  className,
+  buttonClassName,
+  isCompact = false,
+  flat = false,
+}: PaymentSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const selectedOption = OPTIONS.find(opt => opt.value === value) || OPTIONS[OPTIONS.length - 1];
+  const selectedOption =
+    OPTIONS.find((opt) => opt.value === value) || OPTIONS[OPTIONS.length - 1];
   const SelectedIcon = selectedOption.icon;
+  const isUndefined = selectedOption.value === "A DEFINIR";
 
   useEffect(() => {
+    if (!isOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
 
   return (
-    <div className={cn("relative group", isCompact ? "w-auto" : "w-full", className)} ref={containerRef}>
+    <div
+      className={cn(
+        "relative",
+        flat ? "w-full h-full" : isCompact ? "w-auto" : "w-full",
+        className
+      )}
+      ref={containerRef}
+    >
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-label={`Forma de pagamento: ${selectedOption.label}`}
         className={cn(
-          "flex items-center justify-between gap-1.5 transition-all duration-300 outline-none border-none",
-          isCompact 
-            ? "px-2 py-0.5 rounded-md bg-surface-subtle/40 text-[9px] font-black uppercase tracking-tight text-text-secondary hover:bg-surface-subtle" 
-            : "w-full px-5 rounded-2xl bg-[#27272A] h-[45px] text-[12px] font-bold text-white hover:bg-[#2e2e32]",
-          isOpen && !isCompact && "bg-[#2e2e32]"
+          "flex items-center justify-between gap-2 border-0 cursor-pointer",
+          flat
+            ? cn(
+                "w-full h-full min-h-[44px] rounded-none bg-transparent px-3 text-[13px] font-medium",
+                isUndefined ? "text-status-danger hover:text-status-danger" : "text-label"
+              )
+            : cn(
+                "active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-out",
+                isCompact
+                  ? "px-2.5 py-1 min-h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-xs font-medium"
+                  : "w-full px-3.5 min-h-[44px] rounded-[14px] bg-surface-subtle hover:bg-surface-elevated text-[13px] font-medium",
+                isUndefined
+                  ? "text-status-danger hover:text-status-danger"
+                  : isCompact
+                    ? "text-label-secondary hover:text-label"
+                    : "text-label",
+                isOpen && !isUndefined && "bg-surface-elevated text-label",
+                isOpen && isUndefined && "bg-surface-elevated"
+              ),
+          buttonClassName
         )}
       >
-        <div className="flex items-center gap-1.5 truncate">
-          <SelectedIcon 
-            size={isCompact ? 10 : 14} 
-            className={cn("shrink-0", isCompact ? "text-text-muted" : "text-brand-primary")} 
+        <div className="flex items-center gap-2 truncate">
+          <SelectedIcon
+            size={isCompact ? 13 : 15}
+            strokeWidth={1.75}
+            className={cn(
+              "shrink-0",
+              isUndefined
+                ? "text-status-danger"
+                : isCompact
+                  ? "text-label-secondary"
+                  : "text-tint"
+            )}
           />
           <span className="truncate">{selectedOption.label}</span>
         </div>
-        <ChevronDown 
-          size={isCompact ? 8 : 12} 
-          className={cn("transition-transform duration-300 text-text-muted/50", isOpen && "rotate-180")} 
+        <ChevronDown
+          size={isCompact ? 12 : 14}
+          strokeWidth={1.75}
+          className={cn(
+            "shrink-0 text-label-secondary transition-transform duration-150 ease-out",
+            isOpen && "rotate-180"
+          )}
         />
       </button>
 
       {isOpen && (
-        <div className={cn(
-          "absolute left-0 z-[500] mt-1 bg-[#121214] rounded-lg p-0.5 shadow-[0_20px_50px_rgba(0,0,0,1)] animate-in fade-in zoom-in-95 duration-200 top-full",
-          isCompact ? "min-w-[110px]" : "w-full min-w-[160px]"
-        )}>
+        <div
+          role="listbox"
+          aria-label="Forma de pagamento"
+          className={cn(
+            "absolute left-0 top-full z-[500] mt-1.5 liquid-glass rounded-[14px] p-1.5 border-0 origin-top",
+            isCompact ? "min-w-[148px]" : "w-full min-w-[180px]"
+          )}
+        >
           <div className="max-h-60 overflow-y-auto custom-scroll">
             {OPTIONS.map((option) => {
               const Icon = option.icon;
               const isSelected = option.value === value;
-              
+              const isOptionUndefined = option.value === "A DEFINIR";
+
               return (
                 <button
                   key={option.value}
                   type="button"
+                  role="option"
+                  aria-selected={isSelected}
                   onClick={() => {
                     onChange(option.value);
                     setIsOpen(false);
                   }}
                   className={cn(
-                    "w-full flex items-center justify-between px-2 py-1.5 rounded-md transition-all border-none group/item",
-                    isSelected 
-                      ? "bg-brand-primary text-surface-page" 
-                      : "text-text-secondary hover:bg-white/[0.03] hover:text-white"
+                    "w-full flex items-center justify-between gap-2 px-3 py-2 min-h-[36px] rounded-[10px] border-0 text-[13px] font-medium transition-colors duration-150 ease-out cursor-pointer group/item",
+                    isSelected
+                      ? "bg-tint text-on-tint"
+                      : isOptionUndefined
+                        ? "text-status-danger hover:bg-surface-elevated hover:text-status-danger"
+                        : "text-label-secondary hover:bg-surface-elevated hover:text-label"
                   )}
                 >
-                  <div className="flex items-center gap-2">
-                    <Icon size={isCompact ? 10 : 12} className={cn("shrink-0", isSelected ? "text-surface-page" : "text-text-muted group-hover/item:text-white")} />
-                    <span className={cn(
-                      "text-[9px] font-black uppercase tracking-widest",
-                      isSelected ? "opacity-100" : "opacity-70 group-hover/item:opacity-100"
-                    )}>
-                      {option.label}
-                    </span>
+                  <div className="flex items-center gap-2 truncate">
+                    <Icon
+                      size={14}
+                      strokeWidth={1.75}
+                      className={cn(
+                        "shrink-0",
+                        isSelected
+                          ? "text-on-tint"
+                          : isOptionUndefined
+                            ? "text-status-danger"
+                            : "text-label-tertiary group-hover/item:text-label"
+                      )}
+                    />
+                    <span className="truncate">{option.label}</span>
                   </div>
-                  {isSelected && <Check size={10} strokeWidth={3} className="shrink-0" />}
+                  {isSelected && (
+                    <Check size={14} strokeWidth={2.25} className="shrink-0" />
+                  )}
                 </button>
               );
             })}
@@ -117,5 +195,3 @@ export function PaymentSelector({ value, onChange, className, isCompact = false 
     </div>
   );
 }
-
-

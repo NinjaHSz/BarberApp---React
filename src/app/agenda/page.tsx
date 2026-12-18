@@ -5,14 +5,9 @@ import { supabase } from "@/lib/supabase";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Plus, 
-  Eye, 
-  EyeOff, 
-  Search, 
   Trash2, 
   ChevronLeft, 
   ChevronRight,
-  RefreshCw,
-  CalendarPlus,
   Edit,
   Copy,
   Check,
@@ -21,17 +16,17 @@ import {
   RotateCcw,
   List,
   ExternalLink,
-  MessageSquare,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { cn, MONTH_OPTIONS } from "@/lib/utils";
 import React, { useState, useMemo, useCallback, memo, useDeferredValue, useEffect, useRef } from "react";
-import { 
-  format, 
-  addDays, 
-  subDays, 
-  startOfMonth, 
-  endOfMonth, 
+import {
+  format,
+  isToday,
+  addDays,
+  subDays,
+  startOfMonth,
+  endOfMonth,
   eachDayOfInterval,
   parse,
 } from "date-fns";
@@ -42,9 +37,12 @@ import { InlineAutocomplete } from "@/components/shared/inline-autocomplete";
 import { Modal } from "@/components/shared/modal";
 import { type Suggestion } from "@/components/shared/autocomplete-input";
 import { PaymentSelector } from "@/components/shared/payment-selector";
+import { TimeSelector } from "@/components/shared/time-selector";
+import { ExpandableSearch } from "@/components/shared/expandable-search";
 import Link from "next/link";
 import { AppointmentForm } from "./AppointmentForm";
 import { WaitlistPanel } from "@/components/shared/waitlist-panel";
+import { WhatsAppIcon } from "@/components/shared/whatsapp-icon";
 import { useAgenda } from "@/lib/contexts/agenda-context";
 
 // --- Types ---
@@ -60,6 +58,51 @@ interface Appointment {
   isEmpty?: boolean;
   barberId?: number;
   whatsappSent?: boolean;
+}
+
+const PERIOD_OPTIONS = [
+  { value: "manha", label: "Manhã", icon: Sun },
+  { value: "tarde", label: "Tarde", icon: CloudSun },
+  { value: "todos", label: "Todos", icon: List },
+];
+
+function capitalize(str: string) {
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+function AgendaSkeleton() {
+  return (
+    <>
+      {Array.from({ length: 8 }).map((_, i) => (
+        <tr key={i} className="animate-pulse" aria-label={i === 0 ? "Carregando agendamentos" : undefined}>
+          <td className={cn("sticky left-0 z-10 bg-surface px-3 h-[44px]", i === 7 && "rounded-bl-[20px]")}>
+            <div className="h-4 w-11 rounded-[6px] bg-surface-subtle" />
+          </td>
+          <td className="bg-surface px-3 h-[44px]">
+            <div className="h-4 w-36 rounded-[6px] bg-surface-subtle" />
+          </td>
+          <td className="bg-surface px-3 h-[44px]">
+            <div className="h-4 w-28 rounded-[6px] bg-surface-subtle" />
+          </td>
+          <td className="bg-surface px-3 h-[44px]">
+            <div className="h-3.5 w-24 rounded-[6px] bg-surface-subtle" />
+          </td>
+          <td className="bg-surface px-3 h-[44px]">
+            <div className="h-4 w-16 rounded-[6px] bg-surface-subtle" />
+          </td>
+          <td className="bg-surface px-3 h-[44px]">
+            <div className="h-6 w-20 rounded-[10px] bg-surface-subtle" />
+          </td>
+          <td className={cn("bg-surface px-3 h-[44px] text-right", i === 7 && "rounded-br-[20px]")}>
+            <div className="inline-flex justify-end gap-1.5">
+              <div className="h-8 w-8 rounded-[10px] bg-surface-subtle" />
+              <div className="h-8 w-8 rounded-[10px] bg-surface-subtle" />
+            </div>
+          </td>
+        </tr>
+      ))}
+    </>
+  );
 }
 
 // --- Helpers ---
@@ -106,6 +149,7 @@ const RecordRow = memo(function RecordRowComponent({
   serviceSuggestions,
   clients,
   procedures,
+  isLastRow = false,
 }: { 
   record: Appointment; 
   onUpdate: (id: string, updates: Partial<Appointment>) => void; 
@@ -117,6 +161,7 @@ const RecordRow = memo(function RecordRowComponent({
   serviceSuggestions: Suggestion<string>[];
   clients: any[];
   procedures: any[];
+  isLastRow?: boolean;
 }) {
   const isEmpty = record.isEmpty;
   const isBreak = record.client === "PAUSA";
@@ -205,234 +250,236 @@ const RecordRow = memo(function RecordRowComponent({
     onUpdate(record.id, updates);
   };
 
+  const isUnregistered = !isEmpty && !isBreak && !clientObj;
+  const formattedTime = record.time.substring(0, 5);
+  const cellBg = isBreak ? "bg-table-header" : "bg-table-body";
+
   return (
-    <>
-        <div className={cn(
-        "hidden md:grid md:grid-cols-[85px_1.5fr_1.2fr_1fr_100px_140px_110px] md:gap-0 items-stretch px-6 h-12 transition-colors group relative border-none focus-within:z-[500] z-[1]",
-        isBreak ? "bg-surface-subtle" : "hover:bg-white/[0.02]"
-      )}>
-        {/* Horário */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative">
-          <input 
-            type="time" 
-            defaultValue={record.time.substring(0, 5)}
-            onBlur={(e) => {
-              if (e.target.value && e.target.value !== record.time.substring(0, 5)) {
-                onUpdate(record.id, { time: e.target.value });
-              }
-            }}
-            className="bg-transparent border-none outline-none focus:ring-0 rounded w-full text-xs font-bold text-text-primary/80 transition-all cursor-pointer"
-          />
-        </div>
+    <tr className="group">
+      {/* Horário */}
+      <td
+        className={cn(
+          "excel-cell sticky left-0 z-10 h-[44px] tabular-nums",
+          cellBg,
+          isLastRow && "!rounded-bl-[20px]"
+        )}
+      >
+        <TimeSelector
+          value={formattedTime}
+          onChange={(val) => {
+            if (val && val !== formattedTime) {
+              onUpdate(record.id, { time: val });
+            }
+          }}
+          flat
+          isMuted={isEmpty}
+          align="center"
+          className="font-bold"
+          ariaLabel={`Horário do agendamento de ${isEmpty ? "horário livre" : record.client}`}
+        />
+      </td>
 
-        {/* Cliente */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative min-w-0">
-          <div className="flex items-center gap-[3px] w-full min-w-0 h-full">
-            {(() => {
-              const clientObj = !isEmpty && !isBreak ? clients.find(
-                (c) => c.nome?.toLowerCase() === record.client?.toLowerCase()
-              ) : null;
-              
-              const isUnregistered = !isEmpty && !isBreak && !clientObj;
-
-              return (
-                <>
-                  <InlineAutocomplete
-                    value={isEmpty ? "" : (isBreak ? "PAUSA" : record.client)}
-                    placeholder={isEmpty ? "---" : "Cliente..."}
-                    suggestions={isBreak ? [] : clientSuggestions}
-                    onSave={handleClientSave}
-                    className={cn(
-                      "text-sm font-bold uppercase w-full inline-block truncate h-full flex items-center",
-                      isBreak 
-                        ? "text-text-muted" 
-                        : isEmpty 
-                        ? "text-text-muted/40 italic font-medium" 
-                        : isUnregistered
-                        ? "text-yellow-500/70"
-                        : "text-text-primary"
-                    )}
-                  />
-                  {!isEmpty && !isBreak && (
-                    isUnregistered ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onUpdate(record.id, { client: record.client });
-                        }}
-                        className="p-0.5 text-yellow-500/70 hover:text-yellow-400 transition-all shrink-0 border-none bg-transparent cursor-pointer"
-                        title={`Cadastrar ${record.client}`}
-                      >
-                        <Plus size={13} strokeWidth={2.5} />
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/clientes/${clientObj.id}`}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 text-brand-primary/50 hover:text-brand-primary transition-all shrink-0"
-                        title={`Ver perfil de ${record.client}`}
-                      >
-                        <ExternalLink size={13} strokeWidth={2.5} />
-                      </Link>
-                    )
-                  )}
-                </>
-              );
-            })()}
+      {/* Cliente */}
+      <td className={cn("excel-cell h-[44px] relative focus-within:z-30", cellBg)}>
+        <div className="flex items-center h-full min-w-0">
+          {isUnregistered && (
+            <span
+              className="pl-3 flex items-center shrink-0"
+              title="Cliente não cadastrado"
+              aria-hidden="true"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-status-warning" />
+            </span>
+          )}
+          <div className="flex-1 min-w-0 h-full">
+            <InlineAutocomplete
+              value={isEmpty ? "" : isBreak ? "PAUSA" : record.client}
+              placeholder="---"
+              suggestions={isBreak ? [] : clientSuggestions}
+              onSave={handleClientSave}
+              flat
+              className={cn(
+                "text-[14px] leading-[20px] truncate uppercase",
+                isUnregistered && "pl-2",
+                isBreak
+                  ? "text-label-secondary font-bold"
+                  : isEmpty
+                  ? "text-label-tertiary font-normal"
+                  : "text-label font-bold"
+              )}
+            />
           </div>
-        </div>
-
-        {/* Serviço */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative min-w-0">
-          <InlineAutocomplete
-            value={isEmpty ? "" : (isBreak ? "RESERVADO" : record.service)}
-            placeholder={isEmpty ? "A DEFINIR" : "Serviço..."}
-            suggestions={isBreak ? [] : serviceSuggestions}
-            onSave={(val, item) => {
-              const trimmed = val?.trim() || "";
-              const formattedVal = /^\d+$/.test(trimmed) ? `${trimmed}º DIA` : val;
-              const updates: Partial<Appointment> = { service: formattedVal || "A DEFINIR" };
-              const match = procedures.find(p => p.nome?.toLowerCase().trim() === formattedVal?.toLowerCase().trim());
-              if (match) {
-                updates.value = match.preco ?? 0;
-              } 
-              else if (item?.subLabel) {
-                 const raw = item.subLabel.replace("R$ ", "").replace(/\./g, "").replace(",", ".");
-                 const price = parseFloat(raw);
-                 if (!isNaN(price)) updates.value = price;
-              }
-              onUpdate(record.id, updates);
-            }}
-            className={cn(
-              "text-sm uppercase font-medium w-full h-full flex items-center",
-              isBreak ? "text-text-muted italic" : isEmpty ? "text-text-muted/40" : record.service === "A DEFINIR" ? "text-rose-500 font-black" : "text-text-primary"
-            )}
-          />
-        </div>
-
-        {/* Observações */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative min-w-0">
-           <InlineInput 
-            value={isEmpty || isBreak ? "" : (record.observations || "")} 
-            placeholder={isEmpty || isBreak ? "---" : "Nenhuma obs..."}
-            onSave={(val) => onUpdate(record.id, { observations: val })}
-            className="truncate w-full h-full flex items-center text-xs text-text-secondary italic"
-          />
-        </div>
-
-        {/* Valor */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative">
-          <InlineInput 
-            type="number"
-            prefix={isEmpty || isBreak ? undefined : "R$"}
-            value={isEmpty || isBreak ? "" : record.value} 
-            placeholder={isEmpty || isBreak ? "---" : "0.00"}
-            onSave={(val) => onUpdate(record.id, { value: parseFloat(val) || 0 })}
-            className="w-full h-full flex items-center text-sm font-bold text-brand-primary/90"
-          />
-        </div>
-
-        {/* Pagamento */}
-        <div className="h-full flex items-center px-4 transition-all focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-primary relative">
-          {isBreak ? (
-            <span className="text-[10px] font-black text-text-muted uppercase">N/A</span>
-          ) : (
-            <div className={cn("relative w-full", isEmpty && "opacity-0 group-hover:opacity-100")}>
-              <PaymentSelector
-                value={record.paymentMethod || ""}
-                onChange={(val) => onUpdate(record.id, { paymentMethod: val })}
-                isCompact
-              />
+          {!isEmpty && !isBreak && (
+            <div className="pr-1.5 flex items-center shrink-0">
+              {isUnregistered ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onUpdate(record.id, { client: record.client });
+                  }}
+                  aria-label={`Cadastrar ${record.client}`}
+                  className="w-7 h-7 rounded-[10px] text-label-tertiary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 flex items-center justify-center shrink-0 border-0 cursor-pointer"
+                  title={`Cadastrar ${record.client}`}
+                >
+                  <Plus size={13} strokeWidth={2} />
+                </button>
+              ) : (
+                <Link
+                  href={`/clientes/${clientObj.id}`}
+                  aria-label={`Ver perfil de ${record.client}`}
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 w-7 h-7 rounded-[10px] text-label-tertiary hover:text-label hover:bg-surface-elevated transition-all duration-150 flex items-center justify-center shrink-0"
+                  title={`Ver perfil de ${record.client}`}
+                >
+                  <ExternalLink size={13} strokeWidth={1.75} />
+                </Link>
+              )}
             </div>
           )}
         </div>
+      </td>
 
-        {/* Ações */}
-        <div className="h-full flex items-center justify-end px-4 gap-1.5 transition-all relative">
+      {/* Procedimento */}
+      <td className={cn("excel-cell h-[44px] relative focus-within:z-30", cellBg)}>
+        <InlineAutocomplete
+          value={isEmpty ? "" : isBreak ? "RESERVADO" : record.service}
+          placeholder="---"
+          suggestions={isBreak ? [] : serviceSuggestions}
+          flat
+          onSave={(val, item) => {
+            const trimmed = val?.trim() || "";
+            const formattedVal = /^\d+$/.test(trimmed) ? `${trimmed}º DIA` : val;
+            const updates: Partial<Appointment> = { service: formattedVal || "A DEFINIR" };
+            const match = procedures.find(
+              (p) => p.nome?.toLowerCase().trim() === formattedVal?.toLowerCase().trim()
+            );
+            if (match) {
+              updates.value = match.preco ?? 0;
+            } else if (item?.subLabel) {
+              const raw = item.subLabel.replace("R$ ", "").replace(/\./g, "").replace(",", ".");
+              const price = parseFloat(raw);
+              if (!isNaN(price)) updates.value = price;
+            }
+            onUpdate(record.id, updates);
+          }}
+          className={cn(
+            "text-[14px] leading-[20px] font-medium truncate uppercase",
+            isBreak
+              ? "text-label-tertiary"
+              : isEmpty
+              ? "text-label-tertiary"
+              : record.service?.toUpperCase() === "A DEFINIR"
+              ? "text-status-danger font-medium"
+              : "text-label-secondary"
+          )}
+        />
+      </td>
+
+      {/* Observações */}
+      <td className={cn("excel-cell h-[44px] relative", cellBg)}>
+        <InlineInput
+          value={isEmpty || isBreak ? "" : record.observations || ""}
+          placeholder="---"
+          onSave={(val) => onUpdate(record.id, { observations: val })}
+          flat
+          className="truncate text-[14px] leading-[20px] italic text-label-secondary normal-case placeholder:normal-case"
+        />
+      </td>
+
+      {/* Valor */}
+      <td className={cn("excel-cell h-[44px] relative", cellBg)}>
+        <InlineInput
+          type="number"
+          allowMath
+          prefix={isEmpty || isBreak ? undefined : "R$"}
+          value={isEmpty || isBreak ? "" : record.value}
+          placeholder="---"
+          onSave={(val) => onUpdate(record.id, { value: parseFloat(val) || 0 })}
+          flat
+          className="text-[14px] leading-[20px] font-bold text-label tabular-nums"
+        />
+      </td>
+
+      {/* Pagamento */}
+      <td className={cn("excel-cell h-[44px] relative focus-within:z-30", cellBg)}>
+        {isBreak ? (
+          <span className="px-3 text-[13px] font-bold text-label-tertiary flex items-center h-full">---</span>
+        ) : (
+          <div
+            className={cn(
+              "relative w-full h-full transition-opacity duration-150",
+              isEmpty && "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+            )}
+          >
+            <PaymentSelector
+              value={record.paymentMethod || ""}
+              onChange={(val) => onUpdate(record.id, { paymentMethod: val })}
+              isCompact
+              flat
+              className="uppercase"
+              buttonClassName="font-bold"
+            />
+          </div>
+        )}
+      </td>
+
+      {/* Ações */}
+      <td className={cn("px-2 h-[44px] text-right relative", cellBg, isLastRow && "rounded-br-[20px]")}>
+        <div className="inline-flex items-center justify-end gap-1">
           {!isEmpty ? (
             <>
               {hasPhone && (
-                <button 
+                <button
+                  type="button"
                   onClick={handleWhatsAppClick}
+                  aria-label={`Enviar lembrete no WhatsApp para ${record.client}`}
+                  title={
+                    record.whatsappSent
+                      ? "Lembrete já enviado — reenviar pelo WhatsApp"
+                      : "Enviar lembrete pelo WhatsApp"
+                  }
                   className={cn(
-                    "w-8 h-8 rounded-xl bg-white/5 transition-all flex items-center justify-center border-none shrink-0",
-                    record.whatsappSent 
-                      ? "text-yellow-500 hover:bg-yellow-500 hover:text-surface-page" 
-                      : "text-[#25D366]/70 hover:bg-[#25D366] hover:text-surface-page"
+                    "relative w-[32px] h-[32px] rounded-[10px] inline-flex items-center justify-center hover:bg-surface-elevated border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer",
+                    record.whatsappSent
+                      ? "text-status-warning hover:text-status-warning"
+                      : "text-status-success hover:text-status-success"
                   )}
-                  title="Copiar Lembrete WhatsApp"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="fill-current">
-                    <path d="M17.472 14.382C17.175 14.233 15.714 13.515 15.442 13.415C15.169 13.316 14.971 13.267 14.772 13.565C14.575 13.862 14.005 14.531 13.832 14.729C13.659 14.928 13.485 14.952 13.188 14.804C12.891 14.654 11.933 14.341 10.798 13.329C9.91501 12.541 9.31801 11.568 9.14501 11.27C8.97201 10.973 9.12701 10.812 9.27501 10.664C9.40901 10.531 9.57301 10.317 9.72101 10.144C9.87001 9.97004 9.91901 9.84604 10.019 9.64704C10.118 9.44904 10.069 9.27604 9.99401 9.12704C9.91901 8.97804 9.32501 7.51504 9.07801 6.92004C8.83601 6.34104 8.59101 6.42004 8.40901 6.41004C8.23601 6.40204 8.03801 6.40004 7.83901 6.40004C7.64101 6.40004 7.31901 6.47404 7.04701 6.77204C6.77501 7.06904 6.00701 7.78804 6.00701 9.25104C6.00701 10.713 7.07201 12.126 7.22001 12.325C7.36901 12.523 9.31601 15.525 12.297 16.812C13.006 17.118 13.559 17.301 13.991 17.437C14.703 17.664 15.351 17.632 15.862 17.555C16.433 17.47 17.62 16.836 17.868 16.142C18.116 15.448 18.116 14.853 18.041 14.729C17.967 14.605 17.77 14.531 17.472 14.382ZM12.05 21.785H12.046C10.2758 21.7852 8.53809 21.3092 7.01501 20.407L6.65401 20.193L2.91301 21.175L3.91101 17.527L3.67601 17.153C2.68645 15.5773 2.16295 13.7537 2.16601 11.893C2.16701 6.44304 6.60201 2.00904 12.054 2.00904C14.694 2.00904 17.176 3.03904 19.042 4.90704C19.9627 5.82366 20.6924 6.91377 21.189 8.11428C21.6856 9.3148 21.9392 10.6019 21.935 11.901C21.932 17.351 17.498 21.785 12.05 21.785ZM20.463 3.48804C19.3612 2.37896 18.0502 1.49958 16.6061 0.900841C15.162 0.302105 13.6133 -0.00407625 12.05 4.09775e-05C5.49501 4.09775e-05 0.160007 5.33504 0.157007 11.892C0.157007 13.988 0.704007 16.034 1.74501 17.837L0.0570068 24L6.36201 22.346C8.1056 23.296 10.0594 23.7938 12.045 23.794H12.05C18.604 23.794 23.94 18.459 23.943 11.901C23.9478 10.3383 23.6428 8.79014 23.0454 7.34607C22.4481 5.90201 21.5704 4.59071 20.463 3.48804Z" fill="currentColor"/>
-                  </svg>
+                  <WhatsAppIcon className="w-4 h-4" />
                 </button>
               )}
-              <button 
+              <button
+                type="button"
                 onClick={() => onEdit(record)}
-                className="w-8 h-8 rounded-xl bg-white/5 text-text-secondary hover:bg-brand-primary hover:text-surface-page transition-all flex items-center justify-center border-none shrink-0"
+                aria-label={`Editar agendamento de ${record.client}`}
+                title="Editar agendamento"
+                className="w-[32px] h-[32px] rounded-[10px] inline-flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer"
               >
-                <Edit size={14} />
+                <Edit size={15} strokeWidth={1.75} />
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={() => onCancel(record)}
-                className="w-8 h-8 rounded-xl bg-white/5 text-rose-500/50 hover:bg-rose-500 hover:text-white transition-all flex items-center justify-center border-none shrink-0"
+                aria-label={`Cancelar agendamento de ${record.client}`}
+                title="Cancelar agendamento"
+                className="w-[32px] h-[32px] rounded-[10px] inline-flex items-center justify-center text-label-tertiary hover:text-status-danger hover:bg-surface-elevated border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer"
               >
-                <Trash2 size={14} />
+                <Trash2 size={15} strokeWidth={1.75} />
               </button>
             </>
           ) : (
-            <button 
+            <button
+              type="button"
               onClick={() => onAdd(record.time, record.date)}
-              className="px-3 h-8 rounded-xl bg-white/5 text-[10px] font-black uppercase text-brand-primary hover:bg-brand-primary hover:text-surface-page transition-all border-none shrink-0"
-            >
-              Agendar
-            </button>
-          )}
-        </div> 
-      </div>
-
-      <div className="md:hidden grid grid-cols-[55px_1fr_auto] gap-2 items-center px-4 py-2.5 bg-surface-section/40 rounded-2xl mx-3.5 my-1 border-none focus-within:z-[100] z-[1]">
-        <div className="text-xs text-text-primary font-bold">
-          {record.time.substring(0, 5)}
-        </div>
-        <div className={cn("text-xs font-black truncate uppercase", isEmpty ? "text-text-muted" : "text-white")}>
-          {isBreak ? "PAUSA" : record.client}
-        </div>
-        <div className="flex justify-end items-center gap-1.5">
-          {!isEmpty ? (
-            <div className="flex gap-1.5">
-               {hasPhone && (
-                 <button 
-                   onClick={() => onSendWhatsApp(record)} 
-                   className={cn(
-                     "w-7 h-7 flex items-center justify-center rounded-lg bg-surface-subtle active:scale-90 border-none",
-                     record.whatsappSent ? "text-yellow-500" : "text-[#25D366]/70"
-                   )}
-                 >
-                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="fill-current">
-                     <path d="M17.472 14.382C17.175 14.233 15.714 13.515 15.442 13.415C15.169 13.316 14.971 13.267 14.772 13.565C14.575 13.862 14.005 14.531 13.832 14.729C13.659 14.928 13.485 14.952 13.188 14.804C12.891 14.654 11.933 14.341 10.798 13.329C9.91501 12.541 9.31801 11.568 9.14501 11.27C8.97201 10.973 9.12701 10.812 9.27501 10.664C9.40901 10.531 9.57301 10.317 9.72101 10.144C9.87001 9.97004 9.91901 9.84604 10.019 9.64704C10.118 9.44904 10.069 9.27604 9.99401 9.12704C9.91901 8.97804 9.32501 7.51504 9.07801 6.92004C8.83601 6.34104 8.59101 6.42004 8.40901 6.41004C8.23601 6.40204 8.03801 6.40004 7.83901 6.40004C7.64101 6.40004 7.31901 6.47404 7.04701 6.77204C6.77501 7.06904 6.00701 7.78804 6.00701 9.25104C6.00701 10.713 7.07201 12.126 7.22001 12.325C7.36901 12.523 9.31601 15.525 12.297 16.812C13.006 17.118 13.559 17.301 13.991 17.437C14.703 17.664 15.351 17.632 15.862 17.555C16.433 17.47 17.62 16.836 17.868 16.142C18.116 15.448 18.116 14.853 18.041 14.729C17.967 14.605 17.77 14.531 17.472 14.382ZM12.05 21.785H12.046C10.2758 21.7852 8.53809 21.3092 7.01501 20.407L6.65401 20.193L2.91301 21.175L3.91101 17.527L3.67601 17.153C2.68645 15.5773 2.16295 13.7537 2.16601 11.893C2.16701 6.44304 6.60201 2.00904 12.054 2.00904C14.694 2.00904 17.176 3.03904 19.042 4.90704C19.9627 5.82366 20.6924 6.91377 21.189 8.11428C21.6856 9.3148 21.9392 10.6019 21.935 11.901C21.932 17.351 17.498 21.785 12.05 21.785ZM20.463 3.48804C19.3612 2.37896 18.0502 1.49958 16.6061 0.900841C15.162 0.302105 13.6133 -0.00407625 12.05 4.09775e-05C5.49501 4.09775e-05 0.160007 5.33504 0.157007 11.892C0.157007 13.988 0.704007 16.034 1.74501 17.837L0.0570068 24L6.36201 22.346C8.1056 23.296 10.0594 23.7938 12.045 23.794H12.05C18.604 23.794 23.94 18.459 23.943 11.901C23.9478 10.3383 23.6428 8.79014 23.0454 7.34607C22.4481 5.90201 21.5704 4.59071 20.463 3.48804Z" fill="currentColor"/>
-                   </svg>
-                 </button>
-               )}
-               <button onClick={() => onEdit(record)} className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface-subtle text-text-secondary active:scale-90 border-none">
-                 <Edit size={13} />
-               </button>
-               <button onClick={() => onCancel(record)} className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface-subtle text-text-secondary active:scale-90 border-none">
-                 <Trash2 size={13} />
-               </button>
-            </div>
-          ) : (
-            <button 
-              onClick={() => onAdd(record.time, record.date)}
-              className="px-2.5 py-1.5 rounded-lg bg-text-primary text-surface-page text-[9px] font-black uppercase active:scale-95 border-none"
+              className="px-3 h-[32px] rounded-[10px] bg-surface-subtle text-[12px] font-medium text-label hover:bg-tint hover:text-on-tint active:scale-[0.97] transition-all duration-150 border-0 shrink-0 cursor-pointer"
             >
               Agendar
             </button>
           )}
         </div>
-      </div>
-    </>
+      </td>
+    </tr>
   );
 });
 
@@ -442,14 +489,9 @@ export default function AgendaPage() {
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useAgenda();
   const [searchTerm, setSearchTerm] = useState("");
   const deferredSearchTerm = useDeferredValue(searchTerm);
-  const [showEmptySlots, setShowEmptySlots] = useState(true);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedSlots, setCopiedSlots] = useState<string[]>([]);
   const [periodFilterName, setPeriodFilterName] = useState("");
-  const [lastAction, setLastAction] = useState<{ type: string, data: any } | null>(null);
-  const [showPeriodPicker, setShowPeriodPicker] = useState(false);
-  const [periodFilter, setPeriodFilter] = useState("todos");
   const [showCopyMenu, setShowCopyMenu] = useState(false);
   const copyMenuRef = useRef<HTMLDivElement>(null);
 
@@ -572,14 +614,7 @@ export default function AgendaPage() {
         return null;
       }
     },
-    onSuccess: (data, variables) => {
-      console.log('[AGENDA] updateMutation onSuccess, refetching:', variables.dateStr);
-      
-      // Se foi uma inserção (agendamento novo), salvamos o ID real para o Rebobinar
-      if (variables.id.startsWith('empty-') && data?.id) {
-        setLastAction({ type: "agendar", data: { id: data.id, time: data.horario, client: data.cliente } });
-      }
-      
+    onSuccess: (_data, variables) => {
       queryClient.refetchQueries({ queryKey: ["records", variables.dateStr] });
     },
     onError: (error) => {
@@ -601,49 +636,7 @@ export default function AgendaPage() {
       console.error('[AGENDA] cancelMutation ERRO:', error);
     }
   });
-  const recordsRef = useRef<Appointment[]>(filteredRecords);
-  useEffect(() => {
-    recordsRef.current = filteredRecords;
-  }, [filteredRecords]);
-
-  const handleUndo = async () => {
-    if (!lastAction) return;
-
-    if (lastAction.type === "agendar") {
-       if (lastAction.data.id) {
-         await supabase.from("agendamentos_lucas").delete().eq('id', lastAction.data.id);
-       }
-    } else if (lastAction.type === "cancelar" || lastAction.type === "editar") {
-       const data = lastAction.data;
-       const dbRecord: any = {
-         cliente: data.client,
-         procedimento: data.service,
-         valor: data.value,
-         forma_pagamento: data.paymentMethod,
-         observacoes: data.observations,
-         data: data.date,
-         horario: data.time,
-         barbeiro: "Lucas",
-         barbeiro_id: 1
-       };
-
-       if (lastAction.type === "cancelar") {
-         await supabase.from("agendamentos_lucas").insert([dbRecord]);
-       } else {
-         await supabase.from("agendamentos_lucas").update(dbRecord).eq('id', data.id);
-       }
-    }
-
-    queryClient.invalidateQueries({ queryKey: ["records"] });
-    setLastAction(null);
-    setCopied(false);
-  };
-
   const handleUpdate = useCallback((id: string, updates: Partial<Appointment>) => {
-    const match = recordsRef.current.find(r => r.id === id);
-    if (match) {
-      setLastAction({ type: "editar", data: { ...match } });
-    }
 
     const proceedUpdate = (shouldRegister: boolean) => {
       const finalUpdates = { ...updates };
@@ -759,7 +752,6 @@ export default function AgendaPage() {
 
   const confirmCancel = () => {
     if (recordToCancel) {
-      setLastAction({ type: "cancelar", data: { ...recordToCancel } });
       cancelMutation.mutate({ id: recordToCancel.id });
       setIsCancelModalOpen(false);
       
@@ -771,7 +763,6 @@ export default function AgendaPage() {
       // Resetar após 3s (tempo da barra de progresso)
       setTimeout(() => {
         setCopied(false);
-        setLastAction(null);
         setCopiedSlots([]);
         setPeriodFilterName("");
       }, 3000);
@@ -824,10 +815,8 @@ export default function AgendaPage() {
 
     // Records outside the schedule window
     unhandledRecords.forEach(r => result.push(r));
-    const final = result.sort((a, b) => a.time.localeCompare(b.time));
-
-    return showEmptySlots ? final : final.filter(r => !r.isEmpty);
-  }, [filteredRecords, deferredSearchTerm, showEmptySlots, selectedDateStr]);
+    return result.sort((a, b) => a.time.localeCompare(b.time));
+  }, [filteredRecords, deferredSearchTerm, selectedDateStr]);
 
   const handleDayChange = useCallback((delta: number) => setCurrentDate(prev => delta > 0 ? addDays(prev, delta) : subDays(prev, Math.abs(delta))), []);
 
@@ -859,17 +848,6 @@ export default function AgendaPage() {
   const handleMonthSelect = useCallback((month: number) => { setCurrentDate(prev => { const d = new Date(prev); d.setMonth(month - 1); return d; }); }, []);
   const handleYearSelect = useCallback((year: number) => { setCurrentDate(prev => { const d = new Date(prev); d.setFullYear(year); return d; }); }, []);
 
-  const handleSync = async () => { 
-    setIsSyncing(true); 
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["records"] }),
-      queryClient.invalidateQueries({ queryKey: ["clients"] }),
-      queryClient.invalidateQueries({ queryKey: ["procedures"] })
-    ]);
-    await new Promise(r => setTimeout(r, 800)); 
-    setIsSyncing(false); 
-  };
-
   const handleCopySchedule = useCallback((period: string = "todos") => {
     // Filtramos para manter APENAS os horários vazios/disponíveis
     let filtered = slots.filter(s => (s.isEmpty || s.client === "---") && !s.service?.includes("FECHADO") && s.client !== "PAUSA");
@@ -889,7 +867,7 @@ export default function AgendaPage() {
 
     const dateFormatted = format(currentDate, "dd/MM/yyyy", { locale: ptBR });
     const periodName = period === "manha" ? "Manhã" : period === "tarde" ? "Tarde" : "Todos";
-    let text = `📅 *AGENDA — ${dateFormatted}*\n\n`;
+    let text = `*AGENDA — ${dateFormatted}*\n\n`;
     
     const times: string[] = [];
     filtered.forEach(s => {
@@ -980,213 +958,348 @@ export default function AgendaPage() {
     proceedSave(false);
   }, [updateMutation, selectedDateStr, clients]);
 
-  const freeSlots = useMemo(() => slots.filter(s => s.isEmpty), [slots]);
-  const daysInMonth = eachDayOfInterval({ start: startOfMonth(currentDate), end: endOfMonth(currentDate) });
-  const dayOptions = daysInMonth.map((d: Date) => ({ value: d.getDate(), label: `${format(d, 'EEE', { locale: ptBR }).toUpperCase().slice(0, 3)} ${format(d, 'dd')}` }));
-  const monthOptions = [ { value: 1, label: "JAN" }, { value: 2, label: "FEV" }, { value: 3, label: "MAR" }, { value: 4, label: "ABR" }, { value: 5, label: "MAI" }, { value: 6, label: "JUN" }, { value: 7, label: "JUL" }, { value: 8, label: "AGO" }, { value: 9, label: "SET" }, { value: 10, label: "OUT" }, { value: 11, label: "NOV" }, { value: 12, label: "DEZ" } ];
+  const handleGoToday = useCallback(() => {
+    setCurrentDate(new Date());
+  }, [setCurrentDate]);
+
+  useEffect(() => {
+    if (!showCopyMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target as Node)) {
+        setShowCopyMenu(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowCopyMenu(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [showCopyMenu]);
+
+  const freeSlots = useMemo(() => slots.filter((s) => s.isEmpty), [slots]);
+  const bookedCount = useMemo(
+    () => records.filter((r) => !r.isEmpty && r.client !== "PAUSA").length,
+    [records]
+  );
+  const freeCount = useMemo(
+    () => freeSlots.length,
+    [freeSlots]
+  );
+
+  const dayOptions = useMemo(() => {
+    const daysInMonth = eachDayOfInterval({
+      start: startOfMonth(currentDate),
+      end: endOfMonth(currentDate),
+    });
+    return daysInMonth.map((d: Date) => {
+      const weekday = capitalize(
+        format(d, "EEE", { locale: ptBR }).replace(".", "").slice(0, 3)
+      );
+      return { value: d.getDate(), label: `${weekday}, ${format(d, "dd")}` };
+    });
+  }, [currentDate]);
+
   const yearOptions = useMemo(() => {
     const startYear = 2024;
     const endYear = new Date().getFullYear() + 2;
     const options = [];
     for (let y = startYear; y <= endYear; y++) {
-      options.push({ value: y, label: `'${String(y).slice(-2)}` });
+      options.push({ value: y, label: String(y) });
     }
     return options;
   }, []);
-  const periodOptions = [
-    { value: "manha", label: "Manhã", icon: Sun },
-    { value: "tarde", label: "Tarde", icon: CloudSun },
-    { value: "todos", label: "Todos", icon: List }
-  ];
+
+  const todayActive = isToday(currentDate);
+  const formattedFullDate = capitalize(
+    format(currentDate, "EEEE, d 'de' MMMM", { locale: ptBR })
+  );
 
   return (
-    <div className="px-4 py-8 md:px-8 pb-32 space-y-6 animate-in fade-in slide-in-from-right-4 duration-500 max-w-7xl mx-auto min-h-screen">
-      {/* Header and Search/Controls Row */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        {/* Title & Date Selectors */}
-        <div className="flex flex-wrap items-center gap-4 shrink-0">
-          <div className="hidden md:block">
-            <h2 className="text-text-primary text-3xl font-black tracking-tight uppercase italic leading-none">Agenda</h2>
-            <p className="text-text-secondary text-[8px] font-black uppercase tracking-widest mt-1">Sincronização Ativa</p>
-          </div>
-
-          <div className="flex items-center gap-1 flex-nowrap">
-            <div className="flex items-center bg-surface-section rounded-2xl p-0.5 shrink-0">
-              <button onClick={() => handleDayChange(-1)} className="w-6 h-6 md:w-8 md:h-8 flex items-center justify-center text-text-muted hover:text-white transition-colors border-none"><ChevronLeft size={12} className="md:size-[14px]" /></button>
-              <PremiumSelector value={currentDate.getDate()} options={dayOptions} onSelect={handleDaySelect} className="bg-transparent !px-1 md:!px-2 !py-1 md:!py-1.5 w-[70px] md:w-[85px] text-[10px] md:text-[11px]" />
-              <button onClick={() => handleDayChange(1)} className="w-6 h-6 md:w-8 md:h-8 flex items-center justify-center text-text-muted hover:text-white transition-colors border-none"><ChevronRight size={12} className="md:size-[14px]" /></button>
-            </div>
-            <div className="flex items-center bg-surface-section rounded-2xl p-0.5 shrink-0"><PremiumSelector value={currentDate.getMonth() + 1} options={monthOptions} onSelect={handleMonthSelect} className="bg-transparent !px-1.5 md:!px-3 !py-1 md:!py-1.5 min-w-[55px] md:min-w-[70px] text-[10px] md:text-[11px]" /></div>
-            <div className="flex items-center bg-surface-section rounded-2xl p-0.5 shrink-0"><PremiumSelector value={currentDate.getFullYear()} options={yearOptions} onSelect={handleYearSelect} className="bg-transparent !px-1.5 md:!px-3 !py-1 md:!py-1.5 min-w-[45px] md:min-w-[55px] text-[10px] md:text-[11px]" /></div>
-            
-            <button 
-              onClick={handleSync} 
-              className={cn(
-                "w-7 h-7 md:w-9 md:h-9 rounded-xl md:rounded-2xl bg-surface-section hover:bg-surface-subtle transition-all flex items-center justify-center border-none shrink-0 ml-0.5", 
-                isSyncing && "animate-spin"
-              )}
-            >
-              <RefreshCw size={12} className="md:size-[14px] text-text-primary" />
-            </button>
-          </div>
+    <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 space-y-6">
+      {/* Header & Unified Controls */}
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div className="flex flex-col gap-1 shrink-0">
+          <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-label">
+            Agenda
+          </h1>
+          <p className="text-[14px] leading-[20px] font-medium text-label-secondary tabular-nums">
+            {formattedFullDate}
+            {!isLoading && (
+              <>
+                {" · "}
+                {bookedCount} {bookedCount === 1 ? "agendado" : "agendados"}
+                {!deferredSearchTerm && (
+                  <>
+                    {" · "}
+                    {freeCount} {freeCount === 1 ? "livre" : "livres"}
+                  </>
+                )}
+              </>
+            )}
+          </p>
         </div>
 
-        {/* Toolbar: Search, Eye, Copy, Barber Tabs, Add */}
-        <div className="flex flex-wrap items-center gap-3 flex-1 xl:justify-end">
-          {/* Search Box & Controls Group */}
-          <div className="flex flex-nowrap gap-2 items-center bg-surface-section/30 p-2 rounded-2xl border-none shadow-2xl flex-1 max-w-xl">
-            {/* Search Input */}
-            <div className="flex-1 min-w-[80px] md:min-w-[150px] relative group">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-brand-primary transition-colors z-10" size={14} />
-              <input 
-                value={searchTerm} 
-                onChange={e => setSearchTerm(e.target.value)} 
-                placeholder="Pesquisar..." 
-                className="w-full bg-surface-page/50 border-none pl-9 pr-3 h-9 rounded-xl outline-none focus:bg-surface-page/80 transition-all font-bold text-[10px] uppercase text-white shadow-inner" 
-              />
-            </div>
+        <div className="flex flex-wrap items-center gap-2 flex-1 xl:justify-end">
+          <ExpandableSearch
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Buscar cliente ou serviço..."
+            ariaLabel="Pesquisar cliente ou serviço"
+          />
 
-            {/* Toggle Empty Slots */}
-            <button 
-              onClick={() => setShowEmptySlots(!showEmptySlots)} 
+          <div className="relative" ref={copyMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowCopyMenu(!showCopyMenu)}
+              aria-expanded={showCopyMenu}
+              aria-haspopup="menu"
+              aria-label="Copiar horários livres"
+              title="Copiar horários livres"
               className={cn(
-                "p-1.5 rounded-lg transition-all border-none cursor-pointer", 
-                showEmptySlots ? "bg-brand-primary text-surface-page" : "text-text-muted hover:text-white"
+                "w-[44px] h-[44px] md:w-[40px] md:h-[40px] rounded-[14px] text-label transition-all duration-150 active:scale-[0.97] border-0 flex items-center justify-center cursor-pointer",
+                copied || showCopyMenu
+                  ? "bg-surface-elevated"
+                  : "bg-surface-subtle hover:bg-surface-elevated"
               )}
-              title={showEmptySlots ? "Ocultar Horários Vazios" : "Mostrar Horários Vazios"}
             >
-              {showEmptySlots ? <EyeOff size={14} /> : <Eye size={14} />}
+              {copied ? (
+                <Check size={16} strokeWidth={1.75} />
+              ) : (
+                <Copy size={16} strokeWidth={1.75} />
+              )}
             </button>
 
-            {/* Copy Schedule */}
-            <div className="relative flex items-center">
-              <button 
-                onClick={() => setShowCopyMenu(!showCopyMenu)} 
-                className={cn(
-                   "p-1.5 rounded-lg border-none transition-all cursor-pointer",
-                   (copied || showCopyMenu) ? "bg-brand-primary text-surface-page" : "text-text-muted hover:text-white"
-                )}
-                title="Copiar Agenda"
+            {showCopyMenu && (
+              <div
+                role="menu"
+                className="liquid-glass absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-[220px] rounded-[14px] p-2 border-0 z-[120] flex flex-col gap-1"
               >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-              </button>
-
-              {showCopyMenu && (
-                <div 
-                  ref={copyMenuRef}
-                  className="absolute right-0 top-full mt-2 bg-surface-section border border-white/5 rounded-2xl p-2 shadow-2xl z-[120] flex flex-row gap-1 min-w-max animate-in fade-in zoom-in-95 duration-200"
-                >
-                  {periodOptions.map(opt => (
-                    <button
-                      key={opt.value}
-                      onClick={() => {
-                        setShowCopyMenu(false);
-                        handleCopySchedule(opt.value);
-                      }}
-                      className="flex flex-col items-center gap-1.5 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest text-text-secondary hover:bg-white/5 hover:text-white transition-all border-none cursor-pointer"
-                    >
-                      <opt.icon size={16} className="text-text-muted" />
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                <p className="px-2 py-1 text-[12px] leading-[16px] font-medium text-label-secondary">
+                  Horários disponíveis
+                </p>
+                {PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowCopyMenu(false);
+                      handleCopySchedule(opt.value);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 h-[40px] rounded-[10px] text-[14px] font-medium text-label-secondary hover:bg-surface-elevated hover:text-label active:scale-[0.97] transition-all duration-150 text-left border-0 cursor-pointer"
+                  >
+                    <opt.icon size={15} strokeWidth={1.75} className="text-label-tertiary" />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Plus Add button next to search */}
-          <button 
-            onClick={() => openAddModal("08:00")} 
-            className="w-10 h-10 bg-brand-primary text-surface-page rounded-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand-primary/10 border-none shrink-0 cursor-pointer"
-            title="Novo Agendamento"
+          <div className="liquid-glass rounded-full p-1 flex items-center gap-1 h-[44px] md:h-[40px]">
+            <button
+              type="button"
+              onClick={() => handleDayChange(-1)}
+              aria-label="Dia anterior"
+              className="w-[36px] h-[36px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
+            >
+              <ChevronLeft size={18} strokeWidth={1.75} />
+            </button>
+            <PremiumSelector
+              value={currentDate.getDate()}
+              options={dayOptions}
+              onSelect={handleDaySelect}
+              ariaLabel="Selecionar dia"
+              className="min-w-[92px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+            />
+            <button
+              type="button"
+              onClick={() => handleDayChange(1)}
+              aria-label="Próximo dia"
+              className="w-[36px] h-[36px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
+            >
+              <ChevronRight size={18} strokeWidth={1.75} />
+            </button>
+            <PremiumSelector
+              value={currentDate.getMonth() + 1}
+              options={MONTH_OPTIONS}
+              onSelect={handleMonthSelect}
+              ariaLabel="Selecionar mês"
+              className="min-w-[68px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+            />
+            <PremiumSelector
+              value={currentDate.getFullYear()}
+              options={yearOptions}
+              onSelect={handleYearSelect}
+              ariaLabel="Selecionar ano"
+              className="min-w-[74px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+            />
+          </div>
+
+          {!todayActive && (
+            <button
+              type="button"
+              onClick={handleGoToday}
+              className="liquid-glass h-[44px] md:h-[40px] px-4 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
+            >
+              <RotateCcw size={13} strokeWidth={1.75} />
+              Hoje
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => openAddModal("08:00")}
+            aria-label="Novo agendamento"
+            title="Novo agendamento"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] md:w-[40px] md:h-[40px] rounded-full bg-tint text-on-tint border-0 outline-none focus-visible:ring-2 focus-visible:ring-tint/40 transition-transform duration-150 hover:opacity-90 active:scale-[0.97] shrink-0 cursor-pointer"
           >
-            <Plus size={18} />
+            <Plus size={20} strokeWidth={2} />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Alerta de Cópia - FIXED BOTTOM */}
+      {/* Feedback Toast */}
       <AnimatePresence>
         {copied && (
-          <motion.div 
-            initial={{ opacity: 0, y: 100, x: "-50%" }}
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 24, x: "-50%" }}
             animate={{ opacity: 1, y: 0, x: "-50%" }}
-            exit={{ opacity: 0, y: 100, x: "-50%" }}
-            transition={{ type: "spring", damping: 25, stiffness: 200, ease: "easeInOut" }}
-            className="fixed bottom-28 md:bottom-12 left-1/2 bg-surface-section border border-white/5 rounded-[1.5rem] p-5 shadow-[0_30px_60px_rgba(0,0,0,0.9)] z-[999] min-w-[280px] max-w-[90vw] overflow-hidden"
+            exit={{ opacity: 0, y: 24, x: "-50%" }}
+            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+            className="liquid-glass fixed bottom-[84px] left-1/2 rounded-[20px] p-4 border-0 z-[999] min-w-[280px] max-w-[90vw] overflow-hidden"
           >
             <div className="flex items-center gap-3">
-              <div className="relative shrink-0">
-                <div className="absolute inset-0 bg-white/20 blur-xl rounded-full" />
-                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-black relative shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-                  <Check size={20} strokeWidth={4} />
-                </div>
+              <div className="w-9 h-9 rounded-[14px] bg-tint text-on-tint flex items-center justify-center shrink-0">
+                <Check size={18} strokeWidth={2.25} />
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[8px] font-black uppercase tracking-[0.2em] text-text-muted">Sucesso</span>
-                <h4 className="text-lg font-black text-white leading-tight">{periodFilterName}</h4>
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-label leading-tight">
+                  {periodFilterName}
+                </p>
+                {copiedSlots.length > 0 && (
+                  <p className="text-[12px] text-label-secondary mt-0.5 tabular-nums truncate">
+                    {copiedSlots.join(" · ")}
+                  </p>
+                )}
               </div>
-
             </div>
-            <div className="mt-4 bg-[#0c0c0e] rounded-[1rem] py-2.5 px-4 border border-white/5 shadow-inner">
-               <p className="text-[9px] font-black text-white/70 tracking-[0.1em] text-center whitespace-nowrap overflow-hidden text-ellipsis">
-                {copiedSlots.join(" - ")}
-               </p>
-            </div>
-            <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/5">
-              <motion.div 
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-surface-elevated">
+              <motion.div
                 initial={{ width: "100%" }}
                 animate={{ width: "0%" }}
                 transition={{ duration: 3, ease: "linear" }}
-                className="h-full bg-brand-primary"
+                className="h-full bg-tint"
               />
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="space-y-4 md:space-y-0 md:bg-surface-section/30 md:rounded-[2rem] border-none overflow-visible mt-6 shadow-2xl shadow-black/20">
-        <div className="hidden md:grid md:grid-cols-[85px_1.5fr_1.2fr_1fr_100px_140px_110px] gap-0 bg-white/[0.02] border-none px-6 py-4 text-[10px] font-black text-text-secondary uppercase tracking-widest items-center rounded-t-[2rem]">
-          <div className="px-4">Horário</div>
-          <div className="px-4">Cliente</div>
-          <div className="px-4">Procedimentos</div>
-          <div className="px-4">Observações</div>
-          <div className="px-4">Valor</div>
-          <div className="px-4">Pagamento</div>
-          <div className="text-right pr-8">Ações</div>
+      {/* Excel-style borderless schedule table */}
+      <section aria-label="Grade da agenda" className="bg-system-bg rounded-[20px] p-0">
+        <div className="overflow-x-auto lg:overflow-visible">
+          <table className="w-full border-collapse border-spacing-0 min-w-[820px]">
+            <thead className="sticky top-0 z-20">
+              <tr>
+                <th
+                  scope="col"
+                  className="sticky left-0 z-30 bg-table-header w-[88px] rounded-tl-[20px] h-[40px] px-3 text-center text-[13px] font-black text-label-secondary"
+                >
+                  Horário
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-left text-[13px] font-black text-label-secondary min-w-[210px]"
+                >
+                  Cliente
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-left text-[13px] font-black text-label-secondary min-w-[180px]"
+                >
+                  Procedimento
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-left text-[13px] font-black text-label-secondary min-w-[180px]"
+                >
+                  Observações
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-left text-[13px] font-black text-label-secondary w-[124px]"
+                >
+                  Valor
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-left text-[13px] font-black text-label-secondary w-[136px]"
+                >
+                  Pagamento
+                </th>
+                <th
+                  scope="col"
+                  className="bg-table-header h-[40px] px-3 text-right text-[13px] font-black text-label-secondary w-[132px] rounded-tr-[20px]"
+                >
+                  Ações
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <AgendaSkeleton />
+              ) : slots.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="bg-table-body px-6 py-12 text-center rounded-b-[20px]">
+                    <p className="text-[14px] font-medium text-label">
+                      Nenhum agendamento encontrado
+                    </p>
+                    <p className="text-[13px] text-label-secondary mt-1">
+                      {deferredSearchTerm
+                        ? "Tente buscar por outro cliente ou procedimento."
+                        : "Clique no botão + para criar um novo agendamento."}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                slots.map((record, idx) => (
+                  <RecordRow
+                    key={record.id}
+                    record={record}
+                    onUpdate={handleUpdate}
+                    onCancel={handleCancel}
+                    onAdd={openAddModal}
+                    onEdit={openEditModal}
+                    onSendWhatsApp={handleSendWhatsApp}
+                    clientSuggestions={clientSuggestions}
+                    serviceSuggestions={serviceSuggestions}
+                    clients={clients || []}
+                    procedures={procedures || []}
+                    isLastRow={idx === slots.length - 1}
+                  />
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-        <div className="space-y-1 md:space-y-0 md:divide-y md:divide-white/[0.02] md:[&>*:last-child>div:first-child]:rounded-b-[2rem]">
-          {isLoading ? ( 
-            <div className="p-12 text-center text-text-muted animate-pulse uppercase text-[10px] font-black tracking-widest italic">Carregando agendamentos...</div> 
-          ) : slots.length === 0 ? ( 
-            <div className="p-12 text-center text-text-muted uppercase text-[10px] font-black tracking-widest italic">Nenhum registro encontrado</div> 
-          ) : ( 
-            slots.map((record) => ( 
-              <RecordRow 
-                key={record.id} 
-                record={record} 
-                onUpdate={handleUpdate} 
-                onCancel={handleCancel} 
-                onAdd={openAddModal} 
-                onEdit={openEditModal}
-                onSendWhatsApp={handleSendWhatsApp}
-                clientSuggestions={clientSuggestions}
-                serviceSuggestions={serviceSuggestions}
-                clients={clients || []}
-                procedures={procedures || []}
-              /> 
-            )) 
-          )}
-        </div>
-      </div>
+      </section>
 
-      <Modal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-        title={editingRecord?.id ? "Editar Agendamento" : "Novo Agendamento"}
-        subtitle={editingRecord?.id ? (editingRecord.client || "") : "Preencha os dados abaixo"}
-        icon={editingRecord?.id ? <Edit size={20} /> : <CalendarPlus size={20} />}
-        className="modal-compact"
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        hideHeader={!editingRecord?.id}
+        ariaLabel={editingRecord?.id ? "Editar agendamento" : "Novo agendamento"}
+        title={editingRecord?.id ? "Editar agendamento" : undefined}
+        subtitle={editingRecord?.id ? editingRecord.client || "" : undefined}
+        icon={editingRecord?.id ? <Edit size={18} strokeWidth={1.75} /> : undefined}
+        className="!max-w-[820px]"
       >
         {isModalOpen && editingRecord && (
           <AppointmentForm
@@ -1217,25 +1330,35 @@ export default function AgendaPage() {
       <Modal
         isOpen={isCancelModalOpen}
         onClose={() => setIsCancelModalOpen(false)}
-        title="Cancelar Horário"
-        icon={<Trash2 size={16} className="text-rose-500" />}
+        title="Cancelar horário"
+        icon={<Trash2 size={18} strokeWidth={1.75} className="text-status-danger" />}
         className="modal-compact"
       >
-        <div className="flex flex-col gap-4 py-1 text-center">
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
-            Deseja mesmo cancelar o horário de <span className="text-white font-black uppercase">{recordToCancel?.client}</span> às <span className="text-white font-black">{recordToCancel?.time.substring(0, 5)}</span>?
+        <div className="flex flex-col gap-5 pt-1">
+          <p className="text-[14px] text-label-secondary leading-relaxed">
+            Deseja cancelar o horário de{" "}
+            <span className="text-label font-semibold">
+              {recordToCancel?.client}
+            </span>{" "}
+            às{" "}
+            <span className="text-label font-semibold tabular-nums">
+              {recordToCancel?.time.substring(0, 5)}
+            </span>
+            ?
           </p>
 
           <div className="flex w-full gap-2">
             <button
+              type="button"
               onClick={() => setIsCancelModalOpen(false)}
-              className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="flex-1 min-h-[44px] rounded-full bg-surface-subtle hover:bg-surface-elevated text-label text-[14px] font-medium transition-all duration-150 active:scale-[0.97] border-0 cursor-pointer"
             >
               Voltar
             </button>
             <button
+              type="button"
               onClick={confirmCancel}
-              className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="flex-1 min-h-[44px] rounded-full bg-[#2b1416] hover:bg-status-danger text-status-danger hover:text-on-tint text-[14px] font-medium transition-all duration-150 active:scale-[0.97] border-0 cursor-pointer"
             >
               Confirmar
             </button>
@@ -1249,33 +1372,38 @@ export default function AgendaPage() {
         onClose={() => {
           if (pendingRegistration) pendingRegistration.onCancelAction();
         }}
-        title="Cadastrar Novo Cliente?"
+        title="Cadastrar novo cliente?"
+        className="modal-compact"
       >
-        <div className="flex flex-col gap-4 py-1 text-center">
-          <p className="text-[11px] font-bold text-text-secondary leading-normal">
-            O cliente <span className="text-white font-black uppercase">"{pendingRegistration?.clientName}"</span> não está cadastrado.
-            <br />
-            Deseja cadastrá-lo automaticamente no sistema agora?
+        <div className="flex flex-col gap-5 pt-1">
+          <p className="text-[14px] text-label-secondary leading-relaxed">
+            O cliente{" "}
+            <span className="text-label font-semibold">
+              {pendingRegistration?.clientName}
+            </span>{" "}
+            ainda não está cadastrado. Deseja cadastrá-lo agora?
           </p>
 
           <div className="flex flex-col gap-2 w-full">
             <button
+              type="button"
               onClick={() => {
                 if (pendingRegistration) pendingRegistration.onConfirm();
               }}
               disabled={registerClientMutation.isPending}
-              className="w-full py-2.5 rounded-xl bg-brand-primary text-surface-page text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="w-full min-h-[44px] rounded-full bg-tint hover:opacity-90 text-on-tint text-[14px] font-medium transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed border-0 cursor-pointer"
             >
-              {registerClientMutation.isPending ? "Cadastrando..." : "Sim, Cadastrar Cliente"}
+              {registerClientMutation.isPending ? "Cadastrando..." : "Sim, cadastrar cliente"}
             </button>
-            
+
             <button
+              type="button"
               onClick={() => {
                 if (pendingRegistration) pendingRegistration.onCancelAction();
               }}
-              className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white text-[9px] font-black uppercase tracking-wider border-none transition-all active:scale-95 cursor-pointer"
+              className="w-full min-h-[44px] rounded-full bg-surface-subtle hover:bg-surface-elevated text-label text-[14px] font-medium transition-all duration-150 active:scale-[0.97] border-0 cursor-pointer"
             >
-              Não, Apenas Agendar (Sem Cadastrar)
+              Não, apenas agendar
             </button>
           </div>
         </div>

@@ -215,3 +215,113 @@ export function useWaitlist(dateStr: string) {
   });
 }
 
+export interface RegisteredAccount {
+  id: number;
+  descricao: string;
+  tipo: string;
+  titular: string | null;
+  dia_vencimento: number | null;
+  observacao: string | null;
+  created_at?: string;
+}
+
+export function useRegisteredAccounts() {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("registered_accounts_realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "contas_cadastradas" },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["registered_accounts"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
+
+  return useQuery<RegisteredAccount[]>({
+    queryKey: ["registered_accounts"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("contas_cadastradas")
+        .select("*")
+        .order("descricao", { ascending: true });
+      if (error) throw error;
+      return (data || []) as RegisteredAccount[];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export interface Expense {
+  id: number;
+  conta_id: number | null;
+  competencia: string;
+  data_vencimento: string | null;
+  descricao: string;
+  valor: number;
+  pago: boolean;
+  data_pagamento: string | null;
+  observacoes: string | null;
+  created_at?: string;
+}
+
+export function useExpenses(competencia?: string) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const channel = supabase
+      .channel(`expenses_realtime_${competencia || "all"}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "saidas" },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["expenses"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient, competencia]);
+
+  return useQuery<Expense[]>({
+    queryKey: ["expenses", competencia || "all"],
+    queryFn: async () => {
+      let query = supabase
+        .from("saidas")
+        .select("*")
+        .order("data_vencimento", { ascending: true, nullsFirst: false })
+        .order("id", { ascending: true });
+
+      if (competencia) {
+        query = query.eq("competencia", competencia);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      return (data || []).map((r) => ({
+        id: r.id,
+        conta_id: r.conta_id ?? null,
+        competencia: r.competencia,
+        data_vencimento: r.data_vencimento ?? null,
+        descricao: r.descricao || "",
+        valor: Number(r.valor) || 0,
+        pago: Boolean(r.pago),
+        data_pagamento: r.data_pagamento ?? null,
+        observacoes: r.observacoes ?? null,
+        created_at: r.created_at,
+      }));
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+}
+

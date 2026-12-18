@@ -1,14 +1,20 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 
 export default function Template({ children }: { children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion() ?? false;
+
   return (
     <motion.div
-      initial={{ y: 15, opacity: 0 }}
+      initial={reduceMotion ? false : { y: 8, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 260, damping: 25, mass: 0.8 }}
-      className="w-full h-full"
+      transition={
+        reduceMotion
+          ? { duration: 0 }
+          : { duration: 0.18, ease: [0.23, 1, 0.32, 1] }
+      }
+      className="w-full min-h-full pb-[calc(122px+env(safe-area-inset-bottom))]"
     >
       {children}
     </motion.div>
