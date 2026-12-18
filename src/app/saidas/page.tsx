@@ -340,10 +340,141 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
     }
   };
 
+  const handleSaveDueDate = (
+    expense: Expense | undefined,
+    draftKey: string | undefined,
+    val: string
+  ) => {
+    const trimmed = val.trim();
+    if (!trimmed) {
+      if (expense?.id) {
+        upsertMutation.mutate({
+          id: expense.id,
+          updates: { data_vencimento: null },
+        });
+      }
+      return;
+    }
+    const parsed = parseDateBR(
+      trimmed,
+      selectedMonth.getFullYear(),
+      selectedMonth.getMonth() + 1
+    );
+    if (!parsed) return;
+    upsertMutation.mutate({
+      id: expense?.id,
+      draftKey,
+      updates: { data_vencimento: parsed },
+    });
+  };
+
+  const handleSaveDescription = (
+    expense: Expense | undefined,
+    draftKey: string | undefined,
+    val: string,
+    selectedItem?: Suggestion<string>
+  ) => {
+    const trimmed = val.trim();
+    if (!trimmed && !expense?.id) return;
+
+    const matched = findAccountForInput(trimmed, selectedItem);
+    const updates: Partial<Omit<Expense, "id" | "created_at">> = {
+      descricao: matched
+        ? appendHolderSuffix(matched.descricao, matched.titular)
+        : trimmed,
+      conta_id: matched ? matched.id : null,
+    };
+
+    if (!expense?.data_vencimento && matched?.dia_vencimento) {
+      updates.data_vencimento = buildDueDateForAccount(matched, selectedMonth);
+    }
+
+    upsertMutation.mutate({
+      id: expense?.id,
+      draftKey,
+      updates,
+    });
+  };
+
+  const handleSaveValue = (
+    expense: Expense | undefined,
+    draftKey: string | undefined,
+    val: string
+  ) => {
+    const numeric = parseFloat(val) || 0;
+    if (!expense?.id && numeric === 0) return;
+    upsertMutation.mutate({
+      id: expense?.id,
+      draftKey,
+      updates: { valor: numeric },
+    });
+  };
+
+  const handleTogglePaid = (
+    expense: Expense | undefined,
+    draftKey: string | undefined,
+    isPaid: boolean
+  ) => {
+    const nextPaid = !isPaid;
+    upsertMutation.mutate({
+      id: expense?.id,
+      draftKey,
+      updates: {
+        pago: nextPaid,
+        data_pagamento: nextPaid ? format(new Date(), "yyyy-MM-dd") : null,
+      },
+    });
+  };
+
+  const handleSavePaidDate = (
+    expense: Expense | undefined,
+    draftKey: string | undefined,
+    val: string
+  ) => {
+    const trimmed = val.trim();
+    if (!trimmed) {
+      if (expense?.id) {
+        upsertMutation.mutate({
+          id: expense.id,
+          updates: {
+            data_pagamento: null,
+            pago: false,
+          },
+        });
+      }
+      return;
+    }
+    const parsed = parseDateBR(
+      trimmed,
+      selectedMonth.getFullYear(),
+      selectedMonth.getMonth() + 1
+    );
+    if (!parsed) return;
+    upsertMutation.mutate({
+      id: expense?.id,
+      draftKey,
+      updates: {
+        data_pagamento: parsed,
+        pago: true,
+      },
+    });
+  };
+
+  const handleDeleteRow = (
+    expense: Expense | undefined,
+    draftKey: string | undefined
+  ) => {
+    if (expense) {
+      deleteMutation.mutate(expense.id);
+    } else if (draftKey) {
+      setDraftRows((prev) => prev.filter((r) => r.key !== draftKey));
+    }
+  };
+
   return (
     <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 pb-8 space-y-6">
       {/* Header */}
-      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pr-14 md:pr-0">
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div className="flex flex-col gap-1 shrink-0">
           <h1 className="text-[28px] leading-[34px] tracking-[-0.02em] font-semibold text-label">
             Contas a pagar
@@ -428,7 +559,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
         {/* KPI Cards */}
         <section
           aria-label="Resumo das contas"
-          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3"
         >
           <article className="bg-surface rounded-[16px] p-4 flex flex-col gap-1 border-0">
             <span className="text-[12px] font-medium text-label-secondary">
@@ -456,7 +587,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
             </span>
           </article>
 
-          <article className="bg-surface rounded-[16px] p-4 flex flex-col gap-1 border-0">
+          <article className="col-span-2 sm:col-span-1 bg-surface rounded-[16px] p-4 flex flex-col gap-1 border-0">
             <span className="text-[12px] font-medium text-label-secondary">
               Total do mês
             </span>
@@ -475,7 +606,129 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
           aria-label="Planilha de contas a pagar"
           className="bg-system-bg rounded-[20px] p-0"
         >
-          <div className="overflow-x-auto lg:overflow-visible rounded-[20px]">
+          <div className="md:hidden flex flex-col gap-2.5">
+            {allRows.map(({ expense, draftKey, key }) => {
+              const dueLabel = expense ? formatDateBR(expense.data_vencimento) : "";
+              const paidLabel = expense ? formatDateBR(expense.data_pagamento) : "";
+              const isPaid = expense?.pago ?? false;
+              const linkedAccount = expense?.conta_id
+                ? accountById.get(expense.conta_id)
+                : undefined;
+              const displayDesc = expense
+                ? appendHolderSuffix(expense.descricao || "", linkedAccount?.titular)
+                : "";
+
+              return (
+                <article
+                  key={key}
+                  className="bg-table-body rounded-[16px] p-3.5 flex flex-col gap-2.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0 min-h-[38px] rounded-[10px] bg-table-header relative focus-within:z-30">
+                      <InlineAutocomplete
+                        flat
+                        value={displayDesc}
+                        suggestions={accountSuggestions}
+                        placeholder="---"
+                        onSave={(val, selectedItem) =>
+                          handleSaveDescription(expense, draftKey, val, selectedItem)
+                        }
+                        className="min-h-[38px] text-[14px] font-bold text-label"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRow(expense, draftKey)}
+                      aria-label={`Excluir ${expense?.descricao || "linha"}`}
+                      title="Excluir lançamento"
+                      className="w-[38px] h-[38px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-tertiary hover:text-status-danger inline-flex items-center justify-center border-0 transition-colors duration-150 shrink-0 cursor-pointer"
+                    >
+                      <X size={15} strokeWidth={1.75} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-[38px] rounded-[10px] bg-table-header">
+                      <InlineInput
+                        flat
+                        allowMath
+                        type="number"
+                        prefix={expense ? "R$" : undefined}
+                        value={expense ? expense.valor : ""}
+                        placeholder="---"
+                        onSave={(val) => handleSaveValue(expense, draftKey, val)}
+                        className="min-h-0 h-[38px] rounded-[10px] text-[14px] font-bold text-label tabular-nums"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={isPaid}
+                      onClick={() => handleTogglePaid(expense, draftKey, isPaid)}
+                      className={cn(
+                        "h-[38px] px-3.5 rounded-[10px] text-[12px] font-bold border-0 cursor-pointer transition-colors shrink-0",
+                        isPaid
+                          ? "bg-[#12261a] text-status-success"
+                          : "bg-surface-subtle text-label-secondary hover:text-label"
+                      )}
+                    >
+                      {isPaid ? "Paga" : "Em aberto"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] font-black text-label-tertiary px-1">
+                        Vencimento
+                      </span>
+                      <div className="h-[36px] rounded-[10px] bg-table-header">
+                        <InlineInput
+                          flat
+                          value={dueLabel}
+                          placeholder="---"
+                          onSave={(val) => handleSaveDueDate(expense, draftKey, val)}
+                          className="min-h-0 h-[36px] rounded-[10px] text-[13px] font-bold text-label tabular-nums"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] font-black text-label-tertiary px-1">
+                        Pagamento
+                      </span>
+                      <div className="h-[36px] rounded-[10px] bg-table-header">
+                        <InlineInput
+                          flat
+                          value={paidLabel}
+                          placeholder="---"
+                          onSave={(val) => handleSavePaidDate(expense, draftKey, val)}
+                          className="min-h-0 h-[36px] rounded-[10px] text-[13px] font-bold text-label-secondary tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={handleAddDraftRow}
+              aria-label="Adicionar nova conta"
+              className="w-full h-[46px] rounded-[14px] bg-table-body active:bg-table-active text-label-secondary hover:text-label inline-flex items-center justify-center gap-2 text-[13px] font-bold border-0 cursor-pointer transition-colors duration-150"
+            >
+              <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>Nova conta</span>
+            </button>
+
+            <div className="bg-table-header rounded-[16px] p-3.5 flex items-center justify-between gap-2 text-[13px] font-bold tabular-nums">
+              <span className="text-label">Total: {formatCurrency(kpis.totalSum)}</span>
+              <span className="text-label-secondary">
+                Falta: {formatCurrency(kpis.pendingSum)}
+              </span>
+            </div>
+          </div>
+
+          <div className="hidden md:block overflow-x-auto lg:overflow-visible rounded-[20px]">
             <table className="w-full border-collapse border-spacing-0 min-w-[880px]">
               <thead className="sticky top-0 z-20">
                 <tr>
@@ -538,29 +791,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                           flat
                           value={dueLabel}
                           placeholder="---"
-                          onSave={(val) => {
-                            const trimmed = val.trim();
-                            if (!trimmed) {
-                              if (expense?.id) {
-                                upsertMutation.mutate({
-                                  id: expense.id,
-                                  updates: { data_vencimento: null },
-                                });
-                              }
-                              return;
-                            }
-                            const parsed = parseDateBR(
-                              trimmed,
-                              selectedMonth.getFullYear(),
-                              selectedMonth.getMonth() + 1
-                            );
-                            if (!parsed) return;
-                            upsertMutation.mutate({
-                              id: expense?.id,
-                              draftKey,
-                              updates: { data_vencimento: parsed },
-                            });
-                          }}
+                          onSave={(val) => handleSaveDueDate(expense, draftKey, val)}
                           className="text-[13px] font-bold text-label tabular-nums"
                         />
                       </td>
@@ -572,34 +803,9 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                           value={displayDesc}
                           suggestions={accountSuggestions}
                           placeholder="---"
-                          onSave={(val, selectedItem) => {
-                            const trimmed = val.trim();
-                            if (!trimmed && !expense?.id) return;
-
-                            const matched = findAccountForInput(
-                              trimmed,
-                              selectedItem
-                            );
-                            const updates: Partial<Omit<Expense, "id" | "created_at">> = {
-                              descricao: matched
-                                ? appendHolderSuffix(matched.descricao, matched.titular)
-                                : trimmed,
-                              conta_id: matched ? matched.id : null,
-                            };
-
-                            if (!expense?.data_vencimento && matched?.dia_vencimento) {
-                              updates.data_vencimento = buildDueDateForAccount(
-                                matched,
-                                selectedMonth
-                              );
-                            }
-
-                            upsertMutation.mutate({
-                              id: expense?.id,
-                              draftKey,
-                              updates,
-                            });
-                          }}
+                          onSave={(val, selectedItem) =>
+                            handleSaveDescription(expense, draftKey, val, selectedItem)
+                          }
                           className="text-[14px] font-bold text-label"
                         />
                       </td>
@@ -613,15 +819,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                           prefix={expense ? "R$" : undefined}
                           value={expense ? expense.valor : ""}
                           placeholder="---"
-                          onSave={(val) => {
-                            const numeric = parseFloat(val) || 0;
-                            if (!expense?.id && numeric === 0) return;
-                            upsertMutation.mutate({
-                              id: expense?.id,
-                              draftKey,
-                              updates: { valor: numeric },
-                            });
-                          }}
+                          onSave={(val) => handleSaveValue(expense, draftKey, val)}
                           className="text-[14px] font-bold text-label tabular-nums"
                         />
                       </td>
@@ -631,19 +829,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                         <button
                           type="button"
                           aria-pressed={isPaid}
-                          onClick={() => {
-                            const nextPaid = !isPaid;
-                            upsertMutation.mutate({
-                              id: expense?.id,
-                              draftKey,
-                              updates: {
-                                pago: nextPaid,
-                                data_pagamento: nextPaid
-                                  ? format(new Date(), "yyyy-MM-dd")
-                                  : null,
-                              },
-                            });
-                          }}
+                          onClick={() => handleTogglePaid(expense, draftKey, isPaid)}
                           className={cn(
                             "w-full h-full px-3 flex items-center text-[13px] font-bold border-0 bg-transparent cursor-pointer transition-colors",
                             isPaid
@@ -661,35 +847,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                           flat
                           value={paidLabel}
                           placeholder="---"
-                          onSave={(val) => {
-                            const trimmed = val.trim();
-                            if (!trimmed) {
-                              if (expense?.id) {
-                                upsertMutation.mutate({
-                                  id: expense.id,
-                                  updates: {
-                                    data_pagamento: null,
-                                    pago: false,
-                                  },
-                                });
-                              }
-                              return;
-                            }
-                            const parsed = parseDateBR(
-                              trimmed,
-                              selectedMonth.getFullYear(),
-                              selectedMonth.getMonth() + 1
-                            );
-                            if (!parsed) return;
-                            upsertMutation.mutate({
-                              id: expense?.id,
-                              draftKey,
-                              updates: {
-                                data_pagamento: parsed,
-                                pago: true,
-                              },
-                            });
-                          }}
+                          onSave={(val) => handleSavePaidDate(expense, draftKey, val)}
                           className="text-[13px] font-bold text-label-secondary tabular-nums"
                         />
                       </td>
@@ -699,15 +857,7 @@ function SaidasContent({ initialMes }: { initialMes: string }) {
                         <div className="px-3 h-[44px] inline-flex items-center justify-end">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (expense) {
-                                deleteMutation.mutate(expense.id);
-                              } else if (draftKey) {
-                                setDraftRows((prev) =>
-                                  prev.filter((r) => r.key !== draftKey)
-                                );
-                              }
-                            }}
+                            onClick={() => handleDeleteRow(expense, draftKey)}
                             aria-label={`Excluir ${expense?.descricao || "linha"}`}
                             title="Excluir lançamento"
                             className="w-[32px] h-[32px] rounded-[8px] inline-flex items-center justify-center text-label-tertiary hover:text-status-danger hover:bg-surface-elevated border-0 transition-colors duration-150 cursor-pointer"

@@ -15,7 +15,7 @@ import { TimeSelector } from "@/components/shared/time-selector";
 function ClientesPadraoSkeleton() {
   return (
     <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 pb-8 space-y-6 animate-pulse">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pr-14 md:pr-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-2">
           <div className="h-4 w-20 rounded-[6px] bg-surface-subtle" />
           <div className="h-8 w-44 rounded-[10px] bg-surface-subtle" />
@@ -60,6 +60,7 @@ export default function ClientesPadraoPage() {
   const [modalClientName, setModalClientName] = useState("");
   const [customTimeSlots, setCustomTimeSlots] = useState<string[]>([]);
   const [removedTimeSlots, setRemovedTimeSlots] = useState<string[]>([]);
+  const [selectedMobileDay, setSelectedMobileDay] = useState("Segunda-feira");
 
   const clientSuggestions = useMemo(() => {
     return clients.map((c: any) => ({
@@ -342,7 +343,7 @@ export default function ClientesPadraoPage() {
   return (
     <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 pb-8 space-y-6">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pr-14 md:pr-0">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Link
             href="/clientes"
@@ -365,7 +366,7 @@ export default function ClientesPadraoPage() {
 
         <button
           type="button"
-          onClick={() => handleOpenModal(weekdays[0].key)}
+          onClick={() => handleOpenModal(selectedMobileDay)}
           className="inline-flex items-center justify-center gap-2 h-[44px] md:h-[40px] px-5 rounded-full bg-tint text-on-tint text-[14px] font-medium border-0 transition-all duration-150 hover:opacity-90 active:scale-[0.97] self-start sm:self-auto shrink-0 cursor-pointer"
         >
           <Plus size={18} strokeWidth={1.75} />
@@ -378,7 +379,118 @@ export default function ClientesPadraoPage() {
         aria-label="Grade semanal de clientes padrão"
         className="bg-system-bg rounded-[20px] p-0"
       >
-        <div className="overflow-x-auto lg:overflow-visible rounded-[20px]">
+        <div className="md:hidden space-y-3">
+          <div
+            role="tablist"
+            aria-label="Dias da semana"
+            className="flex items-center gap-1.5 overflow-x-auto pb-1"
+          >
+            {weekdays.map((day) => {
+              const dayCount = presets.filter(
+                (p: any) => p.dia_semana?.toLowerCase() === day.key.toLowerCase()
+              ).length;
+              const isSelected = selectedMobileDay === day.key;
+              return (
+                <button
+                  key={day.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setSelectedMobileDay(day.key)}
+                  className={cn(
+                    "h-[36px] px-3 rounded-full text-[12px] shrink-0 border-0 cursor-pointer transition-colors duration-150 whitespace-nowrap",
+                    isSelected
+                      ? "bg-tint text-on-tint font-bold"
+                      : "bg-surface-subtle text-label-secondary hover:text-label font-medium"
+                  )}
+                >
+                  {day.label}
+                  {dayCount > 0 ? ` · ${dayCount}` : ""}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {rowTimes.map((time) => {
+              const slotClients = getClientsForSlot(time, selectedMobileDay);
+              const isOccupied = slotClients.length > 0;
+              return (
+                <div
+                  key={time}
+                  className="bg-table-body rounded-[14px] px-3 py-2 flex items-center gap-2.5 min-h-[48px]"
+                >
+                  <div className="w-[70px] shrink-0 h-[36px] rounded-[8px] bg-table-header relative focus-within:z-30">
+                    <TimeSelector
+                      flat
+                      align="center"
+                      value={time}
+                      onChange={(val) => handleUpdateRowTime(time, val)}
+                      ariaLabel={`Editar horário ${time}`}
+                      className="min-h-0 h-full rounded-[8px] font-bold text-label-tertiary hover:text-label"
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    {isOccupied ? (
+                      <div className="flex flex-col gap-1">
+                        {slotClients.map((c: any) => {
+                          const clientName = getClientName(c);
+                          return (
+                            <div
+                              key={c.id}
+                              className="flex items-center justify-between gap-1.5 min-h-[36px] relative focus-within:z-30"
+                            >
+                              <div className="flex-1 min-w-0">
+                                <InlineAutocomplete
+                                  flat
+                                  value={clientName}
+                                  suggestions={clientSuggestions}
+                                  onSave={(val) =>
+                                    handleSaveClientName(
+                                      c.cliente_id,
+                                      c.id,
+                                      clientName,
+                                      val
+                                    )
+                                  }
+                                  className="text-[14px] text-label font-bold leading-tight uppercase min-h-[36px]"
+                                />
+                              </div>
+                              <Link
+                                href={`/clientes/${c.cliente_id}`}
+                                aria-label={`Ver perfil de ${clientName}`}
+                                title="Ver perfil"
+                                className="w-8 h-8 rounded-[8px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label flex items-center justify-center shrink-0 transition-colors duration-150"
+                              >
+                                <User size={14} strokeWidth={1.75} />
+                              </Link>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="relative focus-within:z-30">
+                        <InlineAutocomplete
+                          flat
+                          value=""
+                          placeholder="---"
+                          suggestions={clientSuggestions}
+                          onSave={(val) =>
+                            handleSaveNewPreset(time, selectedMobileDay, val)
+                          }
+                          className="text-[14px] text-label-secondary hover:text-label font-bold uppercase min-h-[36px]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="hidden md:block overflow-x-auto lg:overflow-visible rounded-[20px]">
           <table className="w-full border-collapse border-spacing-0 min-w-[900px]">
             <thead>
               <tr>

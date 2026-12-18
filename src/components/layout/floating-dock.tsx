@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutGrid,
   Calendar,
@@ -60,13 +60,14 @@ export function FloatingDock() {
         </div>
       )}
 
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 sm:gap-3 z-40 max-w-[calc(100vw-16px)] pb-[env(safe-area-inset-bottom)]">
+      <div
+        suppressHydrationWarning
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 sm:gap-3 z-40 max-w-[calc(100vw-16px)] pb-[env(safe-area-inset-bottom)]"
+      >
         <LayoutGroup id="floating-dock">
-          <motion.nav
-            layout
-            transition={pillTransition}
+          <nav
             aria-label="Navegação principal"
-            className="liquid-glass w-fit h-[52px] sm:h-[56px] p-[6px] rounded-full flex items-center gap-[2px] sm:gap-[4px]"
+            className="liquid-glass w-fit h-[48px] sm:h-[56px] p-[5px] sm:p-[6px] rounded-full flex items-center gap-[2px] sm:gap-[4px]"
           >
             {navItems.map((item) => {
               const isActive =
@@ -76,21 +77,17 @@ export function FloatingDock() {
               const Icon = item.icon;
 
               return (
-                <motion.div
-                  key={item.href}
-                  layout
-                  transition={pillTransition}
-                  className="relative flex items-center"
-                >
+                <div key={item.href} className="relative flex items-center">
                   <Link
                     href={item.href}
                     aria-label={item.label}
                     aria-current={isActive ? "page" : undefined}
+                    title={item.label}
                     className={cn(
-                      "relative h-[40px] sm:h-[44px] rounded-full inline-flex items-center justify-center whitespace-nowrap transition-colors duration-150",
+                      "group relative w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] rounded-full inline-flex items-center justify-center transition-colors duration-150",
                       isActive
-                        ? "px-3 sm:px-4 text-on-tint"
-                        : "group w-[40px] sm:w-[44px] text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97]"
+                        ? "text-on-tint"
+                        : "text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97]"
                     )}
                   >
                     {isActive && (
@@ -103,49 +100,20 @@ export function FloatingDock() {
                     )}
 
                     <Icon
-                      size={isActive ? 18 : 20}
-                      strokeWidth={isActive ? 1.85 : 1.75}
-                      className="relative z-10 shrink-0"
+                      size={18}
+                      strokeWidth={isActive ? 2 : 1.75}
+                      className="relative z-10 shrink-0 sm:w-5 sm:h-5"
                       aria-hidden="true"
                     />
 
-                    <AnimatePresence initial={false} mode="popLayout">
-                      {isActive && (
-                        <motion.span
-                          key="label"
-                          initial={
-                            shouldReduceMotion
-                              ? false
-                              : { opacity: 0, width: 0, marginLeft: 0 }
-                          }
-                          animate={{ opacity: 1, width: "auto", marginLeft: 8 }}
-                          exit={
-                            shouldReduceMotion
-                              ? { opacity: 0 }
-                              : { opacity: 0, width: 0, marginLeft: 0 }
-                          }
-                          transition={
-                            shouldReduceMotion
-                              ? { duration: 0 }
-                              : { duration: 0.2, ease: [0.2, 0, 0, 1] }
-                          }
-                          className="relative z-10 overflow-hidden text-[14px] font-medium leading-5"
-                        >
-                          {item.label}
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-
-                    {!isActive && (
-                      <span className="hidden md:block pointer-events-none opacity-0 group-hover:opacity-100 liquid-glass px-3 py-1 rounded-[10px] text-xs font-medium text-label absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap transition-opacity duration-150">
-                        {item.label}
-                      </span>
-                    )}
+                    <span className="hidden md:block pointer-events-none opacity-0 group-hover:opacity-100 liquid-glass px-3 py-1 rounded-[10px] text-xs font-medium text-label absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap transition-opacity duration-150">
+                      {item.label}
+                    </span>
                   </Link>
-                </motion.div>
+                </div>
               );
             })}
-          </motion.nav>
+          </nav>
         </LayoutGroup>
 
         <button
@@ -155,7 +123,7 @@ export function FloatingDock() {
           aria-label="Sincronizar dados"
           aria-busy={isSyncing}
           title="Sincronizar dados"
-          className="liquid-glass w-[44px] h-[44px] sm:w-[56px] sm:h-[56px] rounded-full flex items-center justify-center text-label hover:bg-surface-elevated transition-all duration-150 ease-out active:scale-[0.97] shrink-0 border-0 cursor-pointer disabled:opacity-60"
+          className="liquid-glass w-[42px] h-[42px] sm:w-[56px] sm:h-[56px] rounded-full flex items-center justify-center text-label hover:bg-surface-elevated transition-all duration-150 ease-out active:scale-[0.97] shrink-0 border-0 cursor-pointer disabled:opacity-60"
         >
           <RefreshCw
             size={18}

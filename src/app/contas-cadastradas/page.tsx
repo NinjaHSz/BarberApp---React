@@ -233,7 +233,7 @@ export default function ContasCadastradasPage() {
 
   return (
     <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 pb-8 space-y-6">
-      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pr-14 md:pr-0">
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div className="flex flex-col gap-1 shrink-0">
           <h1 className="text-[28px] leading-[34px] tracking-[-0.02em] font-semibold text-label">
             Contas cadastradas
@@ -304,7 +304,83 @@ export default function ContasCadastradasPage() {
           </div>
         ) : (
           <div className="bg-system-bg rounded-[20px]">
-            <div className="overflow-x-auto lg:overflow-visible rounded-[20px]">
+            <div className="md:hidden flex flex-col gap-2.5">
+              {filteredAccounts.map((account) => (
+                <article
+                  key={account.id}
+                  className="bg-table-body rounded-[16px] p-3.5 flex flex-col gap-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/contas-cadastradas/${account.id}`}
+                      className="text-[15px] font-bold text-label truncate flex-1 hover:opacity-80 transition-opacity"
+                    >
+                      {account.descricao}
+                    </Link>
+                    <span className="px-2.5 py-1 rounded-[8px] bg-surface-subtle text-[11px] font-bold text-label-secondary shrink-0 whitespace-nowrap">
+                      {account.tipo || "Outros"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-black text-label-tertiary">
+                        Vencimento
+                      </span>
+                      <span className="text-[13px] font-bold text-label-secondary tabular-nums">
+                        {account.dia_vencimento
+                          ? `TODO DIA ${String(account.dia_vencimento).padStart(2, "0")}`
+                          : "---"}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-black text-label-tertiary">
+                        Titular
+                      </span>
+                      <span className="text-[13px] font-bold text-label-secondary truncate">
+                        {account.titular || "---"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {account.observacao && (
+                    <p className="text-[12px] italic text-label-tertiary normal-case line-clamp-2">
+                      {account.observacao}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-2.5 shadow-[inset_0_1px_0_var(--table-grid)]">
+                    <Link
+                      href={`/contas-cadastradas/${account.id}`}
+                      className="h-[34px] px-3 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[12px] font-medium text-label inline-flex items-center gap-1.5 active:scale-[0.97] transition-colors duration-150"
+                    >
+                      <span>Detalhes</span>
+                      <ExternalLink size={12} strokeWidth={1.75} />
+                    </Link>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenModal(account)}
+                        aria-label={`Editar ${account.descricao}`}
+                        className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer shrink-0"
+                      >
+                        <Edit2 size={15} strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccountToDelete(account)}
+                        aria-label={`Excluir ${account.descricao}`}
+                        className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-status-danger flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer shrink-0"
+                      >
+                        <Trash2 size={15} strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto lg:overflow-visible rounded-[20px]">
               <table className="w-full border-collapse border-spacing-0 min-w-[760px]">
                 <thead>
                   <tr>

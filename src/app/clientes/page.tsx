@@ -243,7 +243,7 @@ export default function ClientsPage() {
   return (
     <div className="w-full px-4 sm:px-6 pt-6 md:pt-8 pb-8 space-y-6">
       {/* Header */}
-      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pr-14 md:pr-0">
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div className="flex flex-col gap-1 shrink-0">
           <h1 className="text-[28px] leading-[34px] tracking-[-0.02em] font-semibold text-label">
             Clientes
@@ -476,7 +476,83 @@ export default function ClientsPage() {
         </section>
       ) : (
         <section aria-label="Lista de clientes" className="bg-system-bg rounded-[20px] border-0">
-          <div className="overflow-x-auto lg:overflow-visible">
+          <div className="md:hidden flex flex-col gap-2">
+            {filteredClients.map((client) => {
+              const hasPlan = Boolean(client.plano && client.plano !== "Nenhum");
+              const isPaused = client.plano === "Pausado";
+              return (
+                <article
+                  key={client.id}
+                  className="bg-table-body rounded-[16px] p-3.5 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/clientes/${client.id}`}
+                      className="text-[15px] font-bold text-label truncate uppercase flex-1 hover:opacity-80 transition-opacity"
+                    >
+                      {client.nome}
+                    </Link>
+                    <span
+                      className={cn(
+                        "text-[12px] font-bold uppercase shrink-0 whitespace-nowrap",
+                        isPaused
+                          ? "text-status-warning"
+                          : hasPlan
+                            ? "text-status-success"
+                            : "text-label-tertiary"
+                      )}
+                    >
+                      {hasPlan ? client.plano : "Avulso"}
+                    </span>
+                  </div>
+
+                  <p className="text-[13px] font-bold text-label-secondary tabular-nums truncate">
+                    {client.telefone || "---"}
+                  </p>
+
+                  {client.observacoes_cliente && (
+                    <p className="text-[12px] italic text-label-tertiary normal-case line-clamp-2">
+                      {client.observacoes_cliente}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-2 shadow-[inset_0_1px_0_var(--table-grid)]">
+                    <Link
+                      href={`/clientes/${client.id}`}
+                      className="h-[34px] px-3 rounded-full bg-surface-subtle hover:bg-surface-elevated text-[12px] font-medium text-label inline-flex items-center gap-1 active:scale-[0.97] transition-colors duration-150"
+                    >
+                      <span>Perfil</span>
+                      <ChevronRight size={13} strokeWidth={1.75} />
+                    </Link>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleOpenModal(client);
+                        }}
+                        aria-label={`Editar ${client.nome}`}
+                        className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer shrink-0"
+                      >
+                        <Edit2 size={15} strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDelete(client, e)}
+                        aria-label={`Excluir ${client.nome}`}
+                        className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-status-danger flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer shrink-0"
+                      >
+                        <Trash2 size={15} strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto lg:overflow-visible">
             <table className="w-full border-collapse border-spacing-0 min-w-[680px]">
               <thead>
                 <tr className="bg-table-header h-[38px]">

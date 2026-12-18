@@ -483,6 +483,203 @@ const RecordRow = memo(function RecordRowComponent({
   );
 });
 
+const MobileRecordCard = memo(function MobileRecordCardComponent({
+  record,
+  onUpdate,
+  onCancel,
+  onAdd,
+  onEdit,
+  onSendWhatsApp,
+  clients,
+}: {
+  record: Appointment;
+  onUpdate: (id: string, updates: Partial<Appointment>) => void;
+  onCancel: (record: Appointment) => void;
+  onAdd: (time: string, date: string) => void;
+  onEdit: (record: Appointment) => void;
+  onSendWhatsApp: (record: any) => void | Promise<void>;
+  clients: any[];
+}) {
+  const isEmpty = record.isEmpty;
+  const isBreak = record.client === "PAUSA";
+  const formattedTime = record.time.substring(0, 5);
+
+  const clientObj = useMemo(() => {
+    if (isEmpty || isBreak) return null;
+    return (clients || []).find(
+      (c) => c.nome?.toLowerCase() === record.client?.toLowerCase()
+    );
+  }, [clients, record.client, isEmpty, isBreak]);
+
+  const hasPhone = !!clientObj?.telefone;
+  const isUnregistered = !isEmpty && !isBreak && !clientObj;
+
+  if (isEmpty) {
+    return (
+      <article className="bg-table-body rounded-[14px] px-3.5 h-[48px] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-[13px] font-bold text-label-tertiary tabular-nums shrink-0">
+            {formattedTime}
+          </span>
+          <span className="text-[13px] text-label-tertiary">---</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => onAdd(record.time, record.date)}
+          className="h-[34px] px-3.5 rounded-full bg-surface-subtle hover:bg-tint hover:text-on-tint text-[12px] font-bold text-label active:scale-[0.97] transition-all duration-150 border-0 shrink-0 cursor-pointer"
+        >
+          Agendar
+        </button>
+      </article>
+    );
+  }
+
+  if (isBreak) {
+    return (
+      <article className="bg-table-header rounded-[14px] px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-[13px] font-bold text-label-tertiary tabular-nums shrink-0">
+            {formattedTime}
+          </span>
+          <span className="text-[14px] font-bold text-label-secondary uppercase truncate">
+            PAUSA
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onEdit(record)}
+            aria-label={`Editar pausa das ${formattedTime}`}
+            className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-secondary hover:text-label inline-flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer"
+          >
+            <Edit size={15} strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onCancel(record)}
+            aria-label={`Cancelar pausa das ${formattedTime}`}
+            className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated text-label-tertiary hover:text-status-danger inline-flex items-center justify-center border-0 active:scale-[0.97] transition-colors duration-150 cursor-pointer"
+          >
+            <Trash2 size={15} strokeWidth={1.75} />
+          </button>
+        </div>
+      </article>
+    );
+  }
+
+  const formattedValue = Number(record.value || 0).toFixed(2).replace(".", ",");
+  const isServiceUndefined = record.service?.toUpperCase() === "A DEFINIR";
+
+  return (
+    <article className="bg-table-body rounded-[16px] p-3.5 flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="px-2.5 h-[28px] rounded-[8px] bg-table-header text-[13px] font-bold tabular-nums text-label inline-flex items-center shrink-0">
+            {formattedTime}
+          </span>
+
+          {clientObj ? (
+            <Link
+              href={`/clientes/${clientObj.id}`}
+              className="text-[15px] font-bold text-label truncate uppercase hover:opacity-80 transition-opacity min-w-0"
+            >
+              {record.client}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onUpdate(record.id, { client: record.client })}
+              title={`Cadastrar ${record.client}`}
+              className="inline-flex items-center gap-1.5 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer"
+            >
+              {isUnregistered && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-status-warning shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="text-[15px] font-bold text-label truncate uppercase">
+                {record.client}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <span className="text-[15px] font-bold text-label tabular-nums shrink-0 whitespace-nowrap">
+          R$ {formattedValue}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-0.5 min-w-0">
+        <p
+          className={cn(
+            "text-[13px] font-medium truncate uppercase",
+            isServiceUndefined ? "text-status-danger" : "text-label-secondary"
+          )}
+        >
+          {record.service || "A DEFINIR"}
+        </p>
+        {record.observations && (
+          <p className="text-[12px] italic text-label-tertiary normal-case line-clamp-2">
+            {record.observations}
+          </p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-2.5 shadow-[inset_0_1px_0_var(--table-grid)]">
+        <PaymentSelector
+          value={record.paymentMethod || ""}
+          onChange={(val) => onUpdate(record.id, { paymentMethod: val })}
+          isCompact
+          className="uppercase w-auto min-w-[110px]"
+          buttonClassName="font-bold min-h-[34px] h-[34px] px-2.5 rounded-[10px] bg-surface-subtle text-[12px]"
+        />
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {hasPhone && (
+            <button
+              type="button"
+              onClick={() => onSendWhatsApp(record)}
+              aria-label={`Enviar lembrete no WhatsApp para ${record.client}`}
+              title={
+                record.whatsappSent
+                  ? "Lembrete já enviado — reenviar pelo WhatsApp"
+                  : "Enviar lembrete pelo WhatsApp"
+              }
+              className={cn(
+                "w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated inline-flex items-center justify-center border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer",
+                record.whatsappSent
+                  ? "text-status-warning hover:text-status-warning"
+                  : "text-status-success hover:text-status-success"
+              )}
+            >
+              <WhatsAppIcon className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onEdit(record)}
+            aria-label={`Editar agendamento de ${record.client}`}
+            title="Editar agendamento"
+            className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated inline-flex items-center justify-center text-label-secondary hover:text-label border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer"
+          >
+            <Edit size={15} strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onCancel(record)}
+            aria-label={`Cancelar agendamento de ${record.client}`}
+            title="Cancelar agendamento"
+            className="w-[36px] h-[36px] rounded-[10px] bg-surface-subtle hover:bg-surface-elevated inline-flex items-center justify-center text-label-tertiary hover:text-status-danger border-0 active:scale-[0.97] transition-all duration-150 shrink-0 cursor-pointer"
+          >
+            <Trash2 size={15} strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+});
+
 // --- Main Page ---
 
 export default function AgendaPage() {
@@ -1100,12 +1297,12 @@ export default function AgendaPage() {
             )}
           </div>
 
-          <div className="liquid-glass rounded-full p-1 flex items-center gap-1 h-[44px] md:h-[40px]">
+          <div className="liquid-glass w-fit max-w-full rounded-full p-1 flex items-center gap-0.5 sm:gap-1 h-[44px] md:h-[40px]">
             <button
               type="button"
               onClick={() => handleDayChange(-1)}
               aria-label="Dia anterior"
-              className="w-[36px] h-[36px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
+              className="w-[34px] h-[34px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer shrink-0"
             >
               <ChevronLeft size={18} strokeWidth={1.75} />
             </button>
@@ -1114,13 +1311,13 @@ export default function AgendaPage() {
               options={dayOptions}
               onSelect={handleDaySelect}
               ariaLabel="Selecionar dia"
-              className="min-w-[92px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+              className="min-w-[76px] sm:min-w-[92px] h-[34px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
             />
             <button
               type="button"
               onClick={() => handleDayChange(1)}
               aria-label="Próximo dia"
-              className="w-[36px] h-[36px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer"
+              className="w-[34px] h-[34px] md:w-[32px] md:h-[32px] rounded-full flex items-center justify-center text-label-secondary hover:text-label hover:bg-surface-elevated active:scale-[0.97] transition-all duration-150 border-0 cursor-pointer shrink-0"
             >
               <ChevronRight size={18} strokeWidth={1.75} />
             </button>
@@ -1129,14 +1326,14 @@ export default function AgendaPage() {
               options={MONTH_OPTIONS}
               onSelect={handleMonthSelect}
               ariaLabel="Selecionar mês"
-              className="min-w-[68px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+              className="min-w-[58px] sm:min-w-[68px] h-[34px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
             />
             <PremiumSelector
               value={currentDate.getFullYear()}
               options={yearOptions}
               onSelect={handleYearSelect}
               ariaLabel="Selecionar ano"
-              className="min-w-[74px] h-[36px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
+              className="min-w-[64px] sm:min-w-[74px] h-[34px] md:h-[32px] min-h-0 rounded-full hover:bg-surface-elevated"
             />
           </div>
 
@@ -1204,7 +1401,42 @@ export default function AgendaPage() {
 
       {/* Excel-style borderless schedule table */}
       <section aria-label="Grade da agenda" className="bg-system-bg rounded-[20px] p-0">
-        <div className="overflow-x-auto lg:overflow-visible">
+        <div className="md:hidden flex flex-col gap-2">
+          {isLoading ? (
+            [0, 1, 2, 3, 4, 5].map((i) => (
+              <div
+                key={i}
+                className="h-[64px] rounded-[16px] bg-table-body animate-pulse"
+              />
+            ))
+          ) : slots.length === 0 ? (
+            <div className="bg-table-body rounded-[20px] px-6 py-12 text-center">
+              <p className="text-[14px] font-medium text-label">
+                Nenhum agendamento encontrado
+              </p>
+              <p className="text-[13px] text-label-secondary mt-1">
+                {deferredSearchTerm
+                  ? "Tente buscar por outro cliente ou procedimento."
+                  : "Clique no botão + para criar um novo agendamento."}
+              </p>
+            </div>
+          ) : (
+            slots.map((record) => (
+              <MobileRecordCard
+                key={record.id}
+                record={record}
+                onUpdate={handleUpdate}
+                onCancel={handleCancel}
+                onAdd={openAddModal}
+                onEdit={openEditModal}
+                onSendWhatsApp={handleSendWhatsApp}
+                clients={clients || []}
+              />
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto lg:overflow-visible">
           <table className="w-full border-collapse border-spacing-0 min-w-[820px]">
             <thead className="sticky top-0 z-20">
               <tr>

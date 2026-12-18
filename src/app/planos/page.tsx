@@ -250,7 +250,192 @@ export default function PlansPage() {
           </div>
         ) : (
           <div className="bg-system-bg rounded-[20px] border-0">
-            <div className="overflow-x-auto lg:overflow-visible">
+            <div className="md:hidden flex flex-col gap-2.5">
+              {filteredPlans.map((c) => {
+                const used = usageByClient[c.id] ?? 0;
+                const limit = c.limite_cortes || 0;
+                const isAtLimit = used >= (limit || Infinity);
+                const percentage =
+                  limit > 0 ? Math.min(Math.round((used / limit) * 100), 100) : 0;
+                const isPaused = c.plano === "Pausado";
+
+                return (
+                  <article
+                    key={c.id}
+                    className="bg-table-body rounded-[16px] p-3.5 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2.5">
+                      <Link
+                        href={`/clientes/${c.id}`}
+                        className={cn(
+                          "text-[15px] font-bold truncate uppercase flex-1 hover:opacity-80 transition-opacity min-w-0",
+                          isPaused ? "text-label-tertiary" : "text-label"
+                        )}
+                      >
+                        {c.nome}
+                      </Link>
+                      <div className="w-[124px] shrink-0 h-[38px] rounded-[10px] bg-table-header tabular-nums">
+                        <InlineInput
+                          flat
+                          allowMath
+                          type="number"
+                          prefix="R$"
+                          value={Number(c.valor_plano ?? 0).toFixed(2)}
+                          onSave={(v) =>
+                            updateMutation.mutate({
+                              id: c.id,
+                              data: {
+                                valor_plano:
+                                  parseFloat(String(v).replace(",", ".")) || 0,
+                              },
+                            })
+                          }
+                          className={cn(
+                            "min-h-0 h-[38px] rounded-[10px] justify-end text-right text-[14px] font-bold tabular-nums",
+                            isPaused ? "text-label-tertiary" : "text-label"
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-[10px] bg-table-header relative focus-within:z-30">
+                      <PremiumSelector
+                        value={c.plano || ""}
+                        options={[
+                          ...PLAN_TYPES.map((p) => ({
+                            value: p,
+                            label: `Plano ${p.toLowerCase()}`,
+                          })),
+                          { value: "Pausado", label: "Pausado" },
+                        ]}
+                        onSelect={(val) =>
+                          updateMutation.mutate({ id: c.id, data: { plano: val } })
+                        }
+                        flat
+                        ariaLabel={`Modalidade do plano de ${c.nome}`}
+                        className={cn(
+                          "min-h-0 h-[40px] rounded-[10px] uppercase font-bold text-[13px]",
+                          isPaused ? "text-status-warning" : "text-label"
+                        )}
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[12px] leading-4 tabular-nums">
+                        <div className="flex items-center gap-1">
+                          <span
+                            className={cn(
+                              "font-bold",
+                              isAtLimit
+                                ? "text-status-danger"
+                                : isPaused
+                                  ? "text-label-tertiary"
+                                  : "text-label"
+                            )}
+                          >
+                            {used}
+                          </span>
+                          <span className="text-label-tertiary">/</span>
+                          <InlineInput
+                            type="number"
+                            value={limit}
+                            onSave={(v) =>
+                              updateMutation.mutate({
+                                id: c.id,
+                                data: { limite_cortes: parseInt(v, 10) || 0 },
+                              })
+                            }
+                            className="text-label-secondary font-bold p-0 w-8 min-h-0 h-auto text-[12px] tabular-nums bg-transparent hover:bg-transparent border-0"
+                          />
+                        </div>
+                        <span className="text-label-tertiary font-bold">{percentage}%</span>
+                      </div>
+                      <div
+                        className="w-full h-[5px] rounded-full bg-surface-elevated overflow-hidden"
+                        role="progressbar"
+                        aria-label={`Uso do plano de ${c.nome}`}
+                        aria-valuenow={percentage}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-[width] duration-150 ease-out",
+                            isAtLimit ? "bg-status-danger" : "bg-tint"
+                          )}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-[10px] bg-table-header">
+                      <InlineInput
+                        flat
+                        value={c.observacoes_plano || ""}
+                        placeholder="---"
+                        onSave={(v) =>
+                          updateMutation.mutate({
+                            id: c.id,
+                            data: { observacoes_plano: v },
+                          })
+                        }
+                        className={cn(
+                          "min-h-[38px] rounded-[10px] text-[13px] italic hover:text-label normal-case placeholder:normal-case",
+                          isPaused ? "text-label-tertiary" : "text-label-secondary"
+                        )}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2.5 shadow-[inset_0_1px_0_var(--table-grid)]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalculatorTarget({
+                            mode: "client",
+                            id: String(c.id),
+                            nome: c.nome,
+                          })
+                        }
+                        aria-label={`Calcular plano de ${c.nome}`}
+                        className="h-[36px] px-3 rounded-full inline-flex items-center gap-1.5 border-0 bg-surface-subtle hover:bg-surface-elevated text-[12px] font-medium text-label transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                      >
+                        <Calculator size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <span>Calcular</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(c)}
+                        aria-label={
+                          isPaused
+                            ? `Ativar assinatura de ${c.nome}`
+                            : `Pausar assinatura de ${c.nome}`
+                        }
+                        className={cn(
+                          "h-[36px] px-3 rounded-full inline-flex items-center gap-1.5 border-0 text-[12px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer",
+                          isPaused
+                            ? "bg-tint text-on-tint hover:opacity-90"
+                            : "bg-surface-elevated text-label hover:opacity-85"
+                        )}
+                      >
+                        {isPaused ? (
+                          <>
+                            <Play size={13} fill="currentColor" aria-hidden="true" />
+                            <span>Ativar</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause size={13} fill="currentColor" aria-hidden="true" />
+                            <span>Pausar</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto lg:overflow-visible">
               <table className="w-full border-collapse border-spacing-0 min-w-[780px]">
                 <thead>
                   <tr className="bg-table-header h-[38px]">
